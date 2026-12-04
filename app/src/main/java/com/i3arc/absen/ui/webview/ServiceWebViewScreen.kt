@@ -7,6 +7,7 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.os.Build
+import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
@@ -23,6 +24,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -57,6 +59,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.i3arc.absen.domain.ServiceDestination
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -67,6 +72,7 @@ fun ServiceWebViewScreen(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
     var canGoBack by remember { mutableStateOf(false) }
     var isLoading by remember { mutableStateOf(true) }
@@ -89,6 +95,28 @@ fun ServiceWebViewScreen(
         runCatching { cm.registerDefaultNetworkCallback(callback) }
         onDispose {
             runCatching { cm.unregisterNetworkCallback(callback) }
+            flushWebViewCookies()
+        }
+    }
+
+    DisposableEffect(lifecycleOwner, webViewRef) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_PAUSE,
+                Lifecycle.Event.ON_STOP -> {
+                    webViewRef?.onPause()
+                    flushWebViewCookies()
+                }
+                Lifecycle.Event.ON_RESUME -> {
+                    webViewRef?.onResume()
+                }
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            flushWebViewCookies()
         }
     }
 
@@ -97,12 +125,15 @@ fun ServiceWebViewScreen(
         if (wv != null && wv.canGoBack()) {
             wv.goBack()
         } else {
+            flushWebViewCookies()
             onClose()
         }
     }
 
     Scaffold(
-        modifier = modifier.fillMaxSize(),
+        modifier = modifier
+            .fillMaxSize()
+            .imePadding(),
         topBar = {
             TopAppBar(
                 title = {
@@ -114,7 +145,7 @@ fun ServiceWebViewScreen(
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = "Tampilan dalam aplikasi • Login mengikuti sesi situs",
+                            text = "Sesi login disimpan otomatis via cookie situs",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
@@ -129,6 +160,7 @@ fun ServiceWebViewScreen(
                             if (wv != null && wv.canGoBack()) {
                                 wv.goBack()
                             } else {
+                                flushWebViewCookies()
                                 onClose()
                             }
                         }
@@ -196,13 +228,23 @@ fun ServiceWebViewScreen(
                 )
             }
 
-            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+            ) {
                 AndroidView(
                     modifier = Modifier
                         .fillMaxSize()
                         .testTag("service_webview"),
                     factory = { ctx ->
                         WebView(ctx).apply {
+                            // Wajib MATCH_PARENT agar iframe Google Apps Script tidak terpotong tinggi WRAP_CONTENT
+                            layoutParams = ViewGroup.LayoutParams(
+                                ViewGroup.LayoutParams.MATCH_PARENT,
+                                ViewGroup.LayoutParams.MATCH_PARENT
+                            )
+                            isNestedScrollingEnabled = true
                             configureSecureWebView(this)
                             webChromeClient = object : WebChromeClient() {
                                 override fun onProgressChanged(view: WebView?, newProgress: Int) {
@@ -234,6 +276,8 @@ fun ServiceWebViewScreen(
                                 override fun onPageFinished(view: WebView?, url: String?) {
                                     isLoading = false
                                     canGoBack = view?.canGoBack() ?: false
+                                    // Simpan cookie sesi ke penyimpanan permanen segera setelah halaman/login selesai dimuat
+                                    flushWebViewCookies()
                                 }
 
                                 override fun onReceivedError(
@@ -254,6 +298,12 @@ fun ServiceWebViewScreen(
                         }
                     },
                     update = { view ->
+                        if (view.layoutParams?.height != ViewGroup.LayoutParams.MATCH_PARENT) {
+                            view.layoutParams = ViewGroup.LayoutParams(
+                                ViewGroup.LayoutParams.MATCH_PARENT,
+                                ViewGroup.LayoutParams.MATCH_PARENT
+                            )
+                        }
                         canGoBack = view.canGoBack()
                     }
                 )
@@ -293,26 +343,16 @@ fun ServiceWebViewScreen(
                                 ) {
                                     Text("Coba Lagi")
                                 }
-                                OutlinedButton(onClick = onClose) {
+                                OutlinedButton(onClick = {
+                                    flushWebViewCookies()
+                                    onClose()
+                                }) {
                                     Text("Tutup")
                                 }
                             }
                         }
                     }
                 }
-            }
-
-            Surface(
-                color = MaterialTheme.colorScheme.surfaceVariant,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(
-                    text = "Catatan: Login dan cookie dikelola oleh Google/MyRobin sesuai kebijakan WebView. " +
-                        "Aplikasi tidak menyimpan kata sandi dan tidak mengirim absensi otomatis.",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
-                )
             }
         }
     }
@@ -323,7 +363,11 @@ fun ServiceWebViewScreen(
             title = { Text("Tautan Diblokir") },
             text = {
                 Text(
-                    "${blocked.reason}\n\nURL: ${blocked.url}\n\n" +
+                    "${blocked.reason}
+
+URL: ${blocked.url}
+
+" +
                         "Aplikasi menjaga navigasi tetap di dalam WebView HTTPS."
                 )
             },
@@ -338,8 +382,9 @@ fun ServiceWebViewScreen(
 
 @SuppressLint("SetJavaScriptEnabled")
 fun configureSecureWebView(webView: WebView) {
-    CookieManager.getInstance().setAcceptCookie(true)
-    CookieManager.getInstance().setAcceptThirdPartyCookies(webView, true)
+    val cookieManager = CookieManager.getInstance()
+    cookieManager.setAcceptCookie(true)
+    cookieManager.setAcceptThirdPartyCookies(webView, true)
 
     webView.settings.apply {
         javaScriptEnabled = true
@@ -357,6 +402,12 @@ fun configureSecureWebView(webView: WebView) {
         loadWithOverviewMode = true
         builtInZoomControls = true
         displayZoomControls = false
+    }
+}
+
+fun flushWebViewCookies() {
+    runCatching {
+        CookieManager.getInstance().flush()
     }
 }
 
