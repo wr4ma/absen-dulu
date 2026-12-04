@@ -200,7 +200,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun onDebugTriggerInstantNotification() {
         val context = getApplication<Application>()
-        NotificationHelper.showClockInReminder(
+        DebugNotificationHelper.showInstantTestNotification(
             context = context,
             clockInTime = _uiState.value.settings.clockInTime
         )
@@ -208,24 +208,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun onDebugSchedule5SecondClockInNotification() {
         val context = getApplication<Application>()
-        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        val intent = Intent(context, ReminderReceiver::class.java).apply {
-            action = ReminderReceiver.ACTION_CLOCK_IN_REMINDER
-            putExtra(ReminderReceiver.EXTRA_HOUR, _uiState.value.settings.clockInTime.hour)
-            putExtra(ReminderReceiver.EXTRA_MINUTE, _uiState.value.settings.clockInTime.minute)
-        }
-        val pendingIntent = PendingIntent.getBroadcast(
-            context,
-            9991,
-            intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        DebugNotificationHelper.scheduleFiveSecondClockInAlarm(
+            context = context,
+            clockInTime = _uiState.value.settings.clockInTime
         )
-        val triggerAtMillis = System.currentTimeMillis() + 5_000L
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !alarmManager.canScheduleExactAlarms()) {
-            alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pendingIntent)
-        } else {
-            alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pendingIntent)
-        }
         _uiState.update {
             it.copy(
                 showSettingsDialog = false,

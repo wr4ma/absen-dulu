@@ -520,8 +520,7 @@ fun HomeScreen(
                         fontWeight = FontWeight.SemiBold
                     )
                     Text(
-                        text = "Developer: wr4ma
-GitHub: https://github.com/wr4ma/absen-dulu",
+                        text = "Developer: wr4ma\nGitHub: https://github.com/wr4ma/absen-dulu",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -564,8 +563,7 @@ GitHub: https://github.com/wr4ma/absen-dulu",
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
-                        text = "Versi terpasang: v${BuildConfig.VERSION_NAME} (build ${BuildConfig.VERSION_CODE})
-" +
+                        text = "Versi terpasang: v${BuildConfig.VERSION_NAME} (build ${BuildConfig.VERSION_CODE})\n" +
                             "Versi baru: v${availableUpdate.versionName} (build ${availableUpdate.versionCode})",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
