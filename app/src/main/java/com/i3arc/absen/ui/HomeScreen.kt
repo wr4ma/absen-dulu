@@ -119,7 +119,7 @@ fun HomeScreen(
         }
     }
 
-    val openBatteryOptimizationSettings = {
+    val openBatteryOptimizationSettings: () -> Unit = {
         val directIntent = Intent(
             Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
             Uri.parse("package:${context.packageName}")
