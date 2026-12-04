@@ -25,4 +25,4 @@ Aplikasi Android internal yang mengingatkan kamu untuk **clock-in**, **clock-out
 
 ## ⬇️ Download
 
-[![Download APK](https://img.shields.io/badge/Download-APK%20Debug-3DDC84?style=for-the-badge&logo=android&logoColor=white)](https://raw.githubusercontent.com/wr4ma/absen-dulu/main/released/app-debug.apk)
+[![Download APK](https://img.shields.io/badge/Download-APK%20Versi%20Terbaru-3DDC84?style=for-the-badge&logo=android&logoColor=white)](https://raw.githubusercontent.com/wr4ma/absen-dulu/main/released/app-debug.apk)
