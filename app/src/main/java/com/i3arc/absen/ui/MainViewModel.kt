@@ -14,6 +14,7 @@ import com.i3arc.absen.domain.WorkScheduleCalculator
 import com.i3arc.absen.domain.WorkScheduleSettings
 import com.i3arc.absen.notification.NotificationHelper
 import com.i3arc.absen.ui.webview.GoogleSessionHelper
+import com.i3arc.absen.ui.webview.hasLocationPermission
 import com.i3arc.absen.update.AppReleaseInfo
 import com.i3arc.absen.update.AppUpdateManager
 import com.i3arc.absen.update.UpdateCheckResult
@@ -35,6 +36,7 @@ data class MainUiState(
     val nextClockInReminder: ZonedDateTime? = null,
     val upcomingResumeSlots: List<ScheduledResumeSlot> = emptyList(),
     val hasNotificationPermission: Boolean = true,
+    val hasLocationPermission: Boolean = true,
     val canScheduleExactAlarms: Boolean = true,
     val alarmPrecision: AlarmSchedulePrecision = AlarmSchedulePrecision.EXACT,
     val activeWebDestination: ServiceDestination? = null,
@@ -92,6 +94,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         alarmPrecision = precision,
                         canScheduleExactAlarms = scheduler.canScheduleExactAlarms(),
                         hasNotificationPermission = NotificationHelper.hasNotificationPermission(getApplication()),
+                        hasLocationPermission = hasLocationPermission(getApplication()),
                         isGoogleLoggedIn = hasGoogleSession
                     )
                 }
@@ -104,6 +107,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val now = ZonedDateTime.now(ZoneId.systemDefault())
         val today = now.toLocalDate()
         val hasNotif = NotificationHelper.hasNotificationPermission(context)
+        val hasLoc = hasLocationPermission(context)
         val canExact = scheduler.canScheduleExactAlarms()
 
         viewModelScope.launch {
@@ -120,6 +124,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     nextClockInReminder = nextClockIn,
                     upcomingResumeSlots = resumeSlots,
                     hasNotificationPermission = hasNotif,
+                    hasLocationPermission = hasLoc,
                     canScheduleExactAlarms = canExact,
                     alarmPrecision = precision,
                     isGoogleLoggedIn = hasGoogleSession

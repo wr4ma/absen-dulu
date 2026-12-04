@@ -23,6 +23,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccessTime
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.OpenInBrowser
 import androidx.compose.material.icons.filled.RestartAlt
@@ -80,6 +81,7 @@ fun HomeScreen(
     onResumeCompletedChanged: (Boolean) -> Unit,
     onOpenWebDestination: (ServiceDestination) -> Unit,
     onRequestNotificationPermission: () -> Unit,
+    onRequestLocationPermission: () -> Unit = {},
     onOpenSettings: () -> Unit = {},
     onDismissSettings: () -> Unit = {},
     onThemeModeSelected: (ThemeMode) -> Unit = {},
@@ -231,7 +233,9 @@ fun HomeScreen(
             PermissionStatusCard(
                 hasNotificationPermission = uiState.hasNotificationPermission,
                 canScheduleExactAlarms = uiState.canScheduleExactAlarms,
+                hasLocationPermission = uiState.hasLocationPermission,
                 onRequestNotificationPermission = onRequestNotificationPermission,
+                onRequestLocationPermission = onRequestLocationPermission,
                 onOpenExactAlarmSettings = {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                         val intent = Intent(
@@ -801,6 +805,7 @@ private fun PermissionStatusCard(
     hasNotificationPermission: Boolean,
     canScheduleExactAlarms: Boolean,
     onRequestNotificationPermission: () -> Unit,
+    onRequestLocationPermission: () -> Unit = {},
     onOpenExactAlarmSettings: () -> Unit
 ) {
     val allGranted = hasNotificationPermission && canScheduleExactAlarms
@@ -833,9 +838,9 @@ private fun PermissionStatusCard(
                 )
                 Text(
                     text = if (allGranted) {
-                        "Izin Notifikasi & Alarm Tepat Waktu Aktif"
+                        "Izin Notifikasi, Alarm & Lokasi GPS Aktif"
                     } else {
-                        "Perlu Perhatian Izin Pengingat"
+                        "Perlu Perhatian Izin Aplikasi"
                     },
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
@@ -874,6 +879,22 @@ private fun PermissionStatusCard(
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                 ) {
                     Text("Buka Pengaturan Alarm")
+                }
+            }
+
+            if (!hasLocationPermission) {
+                Text(
+                    text = "• Izin Lokasi GPS belum aktif: diperlukan oleh halaman Absen MyRobin, BPOID, dan Report.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onErrorContainer
+                )
+                Button(
+                    onClick = onRequestLocationPermission,
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                ) {
+                    Icon(Icons.Default.LocationOn, contentDescription = null)
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Izinkan Lokasi GPS")
                 }
             }
         }

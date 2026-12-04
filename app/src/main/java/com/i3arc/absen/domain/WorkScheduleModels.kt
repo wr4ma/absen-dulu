@@ -68,7 +68,7 @@ enum class ServiceDestination(
         id = "bpoid",
         title = "Absensi BPOID (jika ada roster, khusus CF)",
         subtitle = "Form roster BPOID via Google Apps Script",
-        url = "https://script.google.com/macros/s/AKfycbzlBbOplElx4FrqJJXQwKJBmvMhZpYCssoZuNFwkpvDUhjvZTHyRzFrXbiyVLMG2J8/exec",
+        url = "https://script.google.com/macros/s/AKfycbzlBbOplElx4FrqJJXQwKJBmvMhZpYCssoZuNFwkpvDUhjvZTHyRzFrXbiyVLMG2J8G/exec",
         requiresGoogleLogin = true
     ),
     REPORT(

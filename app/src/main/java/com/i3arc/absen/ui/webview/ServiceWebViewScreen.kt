@@ -1,14 +1,21 @@
 package com.i3arc.absen.ui.webview
 
+import android.Manifest
 import android.annotation.SuppressLint
+import android.app.Activity
 import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
+import android.net.Uri
 import android.os.Build
 import android.view.ViewGroup
 import android.webkit.CookieManager
+import android.webkit.GeolocationPermissions
+import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
@@ -16,6 +23,8 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -46,6 +55,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -60,10 +70,37 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.i3arc.absen.domain.ServiceDestination
+
+private val TRUSTED_GEOLOCATION_HOSTS = setOf(
+    "mitra.myrobin.id",
+    "script.google.com",
+    "script.googleusercontent.com"
+)
+
+private fun isTrustedGeolocationOrigin(origin: String?): Boolean {
+    if (origin.isNullOrBlank()) return false
+    val uri = runCatching { Uri.parse(origin.trim()) }.getOrNull() ?: return false
+    if (!uri.scheme.equals("https", ignoreCase = true)) return false
+    val host = uri.host?.lowercase().orEmpty()
+    return host in TRUSTED_GEOLOCATION_HOSTS || host.endsWith(".googleusercontent.com")
+}
+
+fun hasLocationPermission(context: Context): Boolean {
+    val fineGranted = ContextCompat.checkSelfPermission(
+        context,
+        Manifest.permission.ACCESS_FINE_LOCATION
+    ) == PackageManager.PERMISSION_GRANTED
+    val coarseGranted = ContextCompat.checkSelfPermission(
+        context,
+        Manifest.permission.ACCESS_COARSE_LOCATION
+    ) == PackageManager.PERMISSION_GRANTED
+    return fineGranted || coarseGranted
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -82,6 +119,52 @@ fun ServiceWebViewScreen(
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var blockedDecision by remember { mutableStateOf<UrlNavigationDecision.BlockedOrExternalScheme?>(null) }
     var isOnline by remember { mutableStateOf(checkIsOnline(context)) }
+    var filePathCallback by remember { mutableStateOf<ValueCallback<Array<Uri>>?>(null) }
+    var pendingGeoOrigin by remember { mutableStateOf<String?>(null) }
+    var pendingGeoCallback by remember { mutableStateOf<GeolocationPermissions.Callback?>(null) }
+
+    val locationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions()
+    ) { grants ->
+        val granted = (grants[Manifest.permission.ACCESS_FINE_LOCATION] == true) ||
+            (grants[Manifest.permission.ACCESS_COARSE_LOCATION] == true) ||
+            hasLocationPermission(context)
+        val origin = pendingGeoOrigin
+        val callback = pendingGeoCallback
+        pendingGeoOrigin = null
+        pendingGeoCallback = null
+        if (origin != null && callback != null) {
+            callback.invoke(origin, granted, false)
+        }
+    }
+
+    LaunchedEffect(destination) {
+        if (destination != ServiceDestination.GOOGLE_LOGIN && !hasLocationPermission(context)) {
+            locationPermissionLauncher.launch(
+                arrayOf(
+                    Manifest.permission.ACCESS_FINE_LOCATION,
+                    Manifest.permission.ACCESS_COARSE_LOCATION
+                )
+            )
+        }
+    }
+
+    val fileChooserLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val callback = filePathCallback
+        filePathCallback = null
+        if (callback != null) {
+            val uris = WebChromeClient.FileChooserParams.parseResult(result.resultCode, result.data)
+            if (uris != null) {
+                callback.onReceiveValue(uris)
+            } else if (result.resultCode == Activity.RESULT_OK && result.data?.data != null) {
+                callback.onReceiveValue(arrayOf(result.data!!.data!!))
+            } else {
+                callback.onReceiveValue(null)
+            }
+        }
+    }
 
     DisposableEffect(context) {
         val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
@@ -97,6 +180,10 @@ fun ServiceWebViewScreen(
         runCatching { cm.registerDefaultNetworkCallback(callback) }
         onDispose {
             runCatching { cm.unregisterNetworkCallback(callback) }
+            filePathCallback?.onReceiveValue(null)
+            filePathCallback = null
+            pendingGeoOrigin = null
+            pendingGeoCallback = null
             flushWebViewCookies()
         }
     }
@@ -150,7 +237,7 @@ fun ServiceWebViewScreen(
                             text = if (destination == ServiceDestination.GOOGLE_LOGIN) {
                                 "Login akun Google lalu tekan Selesai"
                             } else {
-                                "Sesi login disimpan otomatis via cookie situs"
+                                "Sesi login & akses lokasi GPS aktif di dalam aplikasi"
                             },
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -270,6 +357,52 @@ fun ServiceWebViewScreen(
                                 override fun onProgressChanged(view: WebView?, newProgress: Int) {
                                     loadingProgress = newProgress
                                     isLoading = newProgress < 100
+                                }
+
+                                override fun onGeolocationPermissionsShowPrompt(
+                                    origin: String?,
+                                    callback: GeolocationPermissions.Callback?
+                                ) {
+                                    if (callback == null || origin.isNullOrBlank()) return
+                                    if (!isTrustedGeolocationOrigin(origin)) {
+                                        callback.invoke(origin, false, false)
+                                        return
+                                    }
+                                    if (hasLocationPermission(ctx)) {
+                                        callback.invoke(origin, true, false)
+                                    } else {
+                                        pendingGeoOrigin = origin
+                                        pendingGeoCallback = callback
+                                        locationPermissionLauncher.launch(
+                                            arrayOf(
+                                                Manifest.permission.ACCESS_FINE_LOCATION,
+                                                Manifest.permission.ACCESS_COARSE_LOCATION
+                                            )
+                                        )
+                                    }
+                                }
+
+                                override fun onShowFileChooser(
+                                    webView: WebView?,
+                                    callback: ValueCallback<Array<Uri>>?,
+                                    fileChooserParams: FileChooserParams?
+                                ): Boolean {
+                                    filePathCallback?.onReceiveValue(null)
+                                    filePathCallback = callback
+                                    val pickerIntent = runCatching {
+                                        fileChooserParams?.createIntent()
+                                    }.getOrNull() ?: Intent(Intent.ACTION_GET_CONTENT).apply {
+                                        addCategory(Intent.CATEGORY_OPENABLE)
+                                        type = "image/*"
+                                    }
+                                    return try {
+                                        fileChooserLauncher.launch(pickerIntent)
+                                        true
+                                    } catch (_: Exception) {
+                                        filePathCallback?.onReceiveValue(null)
+                                        filePathCallback = null
+                                        false
+                                    }
                                 }
                             }
                             webViewClient = object : WebViewClient() {
@@ -410,6 +543,7 @@ fun configureSecureWebView(webView: WebView) {
         javaScriptEnabled = true
         domStorageEnabled = true
         databaseEnabled = true
+        setGeolocationEnabled(true)
         javaScriptCanOpenWindowsAutomatically = false
         setSupportMultipleWindows(false)
         allowFileAccess = false
