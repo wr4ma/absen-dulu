@@ -1,7 +1,6 @@
 package com.i3arc.absen.ui.webview
 
 import android.net.Uri
-import android.webkit.CookieManager
 
 sealed interface UrlNavigationDecision {
     /** Load directly inside the app's WebView. */
@@ -13,38 +12,6 @@ sealed interface UrlNavigationDecision {
         val scheme: String,
         val reason: String
     ) : UrlNavigationDecision
-}
-
-object GoogleSessionHelper {
-    private val GOOGLE_AUTH_COOKIE_KEYS = listOf(
-        "SID=",
-        "HSID=",
-        "SSID=",
-        "APISID=",
-        "SAPISID=",
-        "__Secure-1PSID=",
-        "__Secure-3PSID="
-    )
-
-    fun hasActiveGoogleCookie(): Boolean {
-        return runCatching {
-            val cm = CookieManager.getInstance()
-            val accountsCookies = cm.getCookie("https://accounts.google.com").orEmpty()
-            val googleCookies = cm.getCookie("https://www.google.com").orEmpty()
-            val scriptCookies = cm.getCookie("https://script.google.com").orEmpty()
-            val combined = "$accountsCookies; $googleCookies; $scriptCookies"
-            GOOGLE_AUTH_COOKIE_KEYS.any { key -> combined.contains(key) }
-        }.getOrDefault(false)
-    }
-
-    fun isGoogleSignedInLandingUrl(url: String?): Boolean {
-        if (url.isNullOrBlank()) return false
-        val lower = url.lowercase()
-        return lower.startsWith("https://myaccount.google.com") ||
-            lower.startsWith("https://accounts.google.com/manageaccount") ||
-            lower.startsWith("https://script.google.com/macros/") ||
-            lower.startsWith("https://script.google.com/a/macros/")
-    }
 }
 
 object WebViewPolicy {

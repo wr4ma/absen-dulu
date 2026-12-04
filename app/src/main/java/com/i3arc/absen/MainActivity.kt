@@ -59,8 +59,7 @@ class MainActivity : ComponentActivity() {
                 if (activeDestination != null) {
                     ServiceWebViewScreen(
                         destination = activeDestination,
-                        onClose = viewModel::onCloseWebDestination,
-                        onGoogleLoginDetected = viewModel::onGoogleLoginDetected
+                        onClose = viewModel::onCloseWebDestination
                     )
                 } else {
                     HomeScreen(
@@ -90,9 +89,6 @@ class MainActivity : ComponentActivity() {
                         onRequestResetConfirmation = viewModel::onRequestResetConfirmation,
                         onDismissResetConfirmation = viewModel::onDismissResetConfirmation,
                         onConfirmResetSettings = viewModel::onConfirmResetSettings,
-                        onStartGoogleLogin = viewModel::onStartGoogleLogin,
-                        onConfirmAlreadyLoggedIn = viewModel::onConfirmAlreadyLoggedInAndProceed,
-                        onDismissGoogleLoginPrompt = viewModel::onDismissGoogleLoginPrompt,
                         onCheckForUpdate = { viewModel.checkForAppUpdate(silent = false) },
                         onOpenUpdateDialog = viewModel::onOpenUpdateDialog,
                         onDismissUpdateDialog = viewModel::onDismissUpdateDialog,

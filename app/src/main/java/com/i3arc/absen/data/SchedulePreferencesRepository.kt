@@ -33,7 +33,6 @@ class SchedulePreferencesRepository(
         val ACTIVE_DAYS = stringSetPreferencesKey("active_days")
         val RESUME_COMPLETED_DATE = stringPreferencesKey("resume_completed_date")
         val THEME_MODE = stringPreferencesKey("theme_mode")
-        val GOOGLE_LOGIN_CONFIRMED = booleanPreferencesKey("google_login_confirmed")
     }
 
     val settingsFlow: Flow<WorkScheduleSettings> = dataStore.data.map { prefs ->
@@ -66,7 +65,6 @@ class SchedulePreferencesRepository(
 
         val completedDate = prefs[Keys.RESUME_COMPLETED_DATE]
         val themeMode = ThemeMode.fromName(prefs[Keys.THEME_MODE])
-        val googleLoginConfirmed = prefs[Keys.GOOGLE_LOGIN_CONFIRMED] ?: false
 
         return WorkScheduleSettings(
             clockInTime = clockIn,
@@ -74,8 +72,7 @@ class SchedulePreferencesRepository(
             manualClockOutTime = manualOut,
             activeDays = activeDays,
             resumeCompletedDate = completedDate,
-            themeMode = themeMode,
-            googleLoginConfirmed = googleLoginConfirmed
+            themeMode = themeMode
         )
     }
 
@@ -151,13 +148,6 @@ class SchedulePreferencesRepository(
     suspend fun updateThemeMode(mode: ThemeMode): WorkScheduleSettings {
         dataStore.edit { prefs ->
             prefs[Keys.THEME_MODE] = mode.name
-        }
-        return getCurrentSettings()
-    }
-
-    suspend fun setGoogleLoginConfirmed(confirmed: Boolean): WorkScheduleSettings {
-        dataStore.edit { prefs ->
-            prefs[Keys.GOOGLE_LOGIN_CONFIRMED] = confirmed
         }
         return getCurrentSettings()
     }

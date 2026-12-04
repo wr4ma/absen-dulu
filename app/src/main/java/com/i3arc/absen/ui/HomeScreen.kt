@@ -21,7 +21,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccessTime
-import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.NotificationsActive
@@ -88,9 +87,6 @@ fun HomeScreen(
     onRequestResetConfirmation: () -> Unit,
     onDismissResetConfirmation: () -> Unit,
     onConfirmResetSettings: () -> Unit,
-    onStartGoogleLogin: (ServiceDestination?) -> Unit = {},
-    onConfirmAlreadyLoggedIn: () -> Unit = {},
-    onDismissGoogleLoginPrompt: () -> Unit = {},
     onCheckForUpdate: () -> Unit = {},
     onOpenUpdateDialog: () -> Unit = {},
     onDismissUpdateDialog: () -> Unit = {},
@@ -125,17 +121,20 @@ fun HomeScreen(
                     }
                 },
                 actions = {
-                    TextButton(
-                        onClick = onCheckForUpdate,
-                        enabled = !uiState.isCheckingUpdate && !uiState.isDownloadingUpdate,
-                        modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.SystemUpdate,
-                            contentDescription = "Cek update aplikasi"
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(if (uiState.isCheckingUpdate) "Cek..." else "Update")
+                    if (availableUpdate != null) {
+                        TextButton(
+                            onClick = onOpenUpdateDialog,
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .testTag("topbar_update_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.SystemUpdate,
+                                contentDescription = "Update versi baru tersedia"
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Update")
+                        }
                     }
                     TextButton(
                         onClick = onOpenSettings,
@@ -201,9 +200,9 @@ fun HomeScreen(
                 }
             }
 
-            // Status message from manual update check
+            // Status message from manual update check (when Settings dialog is closed)
             val statusMsg = uiState.updateStatusMessage
-            if (statusMsg != null && !uiState.showUpdateDialog) {
+            if (statusMsg != null && !uiState.showUpdateDialog && !uiState.showSettingsDialog) {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     colors = CardDefaults.cardColors(
@@ -262,68 +261,10 @@ fun HomeScreen(
                         fontWeight = FontWeight.SemiBold
                     )
                     Text(
-                        text = "Dibuka langsung di dalam aplikasi. Link BPOID & Report memakai Google Apps Script dan memeriksa login akun Google terlebih dahulu.",
+                        text = "Semua layanan dibuka langsung di dalam aplikasi agar sesi login dan akses lokasi tetap aktif.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-
-                    // Google account session status row
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceVariant
-                        )
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 8.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.AccountCircle,
-                                    contentDescription = null,
-                                    tint = if (uiState.isGoogleLoggedIn) {
-                                        MaterialTheme.colorScheme.primary
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
-                                    }
-                                )
-                                Column {
-                                    Text(
-                                        text = if (uiState.isGoogleLoggedIn) {
-                                            "Sesi Akun Google Aktif"
-                                        } else {
-                                            "Akun Google Belum Login"
-                                        },
-                                        style = MaterialTheme.typography.labelLarge,
-                                        fontWeight = FontWeight.SemiBold
-                                    )
-                                    Text(
-                                        text = if (uiState.isGoogleLoggedIn) {
-                                            "Siap membuka BPOID & Report"
-                                        } else {
-                                            "Diperlukan untuk BPOID & Report"
-                                        },
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
-                            TextButton(
-                                onClick = { onStartGoogleLogin(null) },
-                                modifier = Modifier.defaultMinSize(minHeight = 48.dp)
-                            ) {
-                                Text(if (uiState.isGoogleLoggedIn) "Ganti Akun" else "Login Google")
-                            }
-                        }
-                    }
 
                     ServiceDestination.attendanceDestinations.forEach { destination ->
                         Button(
@@ -584,7 +525,7 @@ fun HomeScreen(
         }
     }
 
-    // Settings Dialog (Tema Tampilan + Akun Google + Reset Pengaturan)
+    // Settings Dialog (Tema Tampilan + Pembaruan Aplikasi + Reset Pengaturan)
     if (uiState.showSettingsDialog) {
         AlertDialog(
             onDismissRequest = onDismissSettings,
@@ -627,24 +568,41 @@ fun HomeScreen(
                     HorizontalDivider()
 
                     Text(
-                        text = "Akun Google (Apps Script)",
+                        text = "Pembaruan Aplikasi (v${BuildConfig.VERSION_NAME})",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold
                     )
-                    OutlinedButton(
-                        onClick = { onStartGoogleLogin(null) },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .defaultMinSize(minHeight = 48.dp)
-                    ) {
-                        Icon(Icons.Default.AccountCircle, contentDescription = null)
-                        Spacer(modifier = Modifier.width(8.dp))
+                    if (availableUpdate != null) {
+                        Button(
+                            onClick = onOpenUpdateDialog,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("settings_update_button")
+                        ) {
+                            Icon(Icons.Default.SystemUpdate, contentDescription = null)
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Update ke v${availableUpdate.versionName}")
+                        }
+                    } else {
+                        OutlinedButton(
+                            onClick = onCheckForUpdate,
+                            enabled = !uiState.isCheckingUpdate && !uiState.isDownloadingUpdate,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("settings_update_button")
+                        ) {
+                            Icon(Icons.Default.SystemUpdate, contentDescription = null)
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(if (uiState.isCheckingUpdate) "Mengecek Update..." else "Cek Update Aplikasi")
+                        }
+                    }
+                    uiState.updateStatusMessage?.let { msg ->
                         Text(
-                            if (uiState.isGoogleLoggedIn) {
-                                "Ganti / Perbarui Login Google"
-                            } else {
-                                "Login Akun Google"
-                            }
+                            text = msg,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary
                         )
                     }
 
@@ -671,46 +629,6 @@ fun HomeScreen(
             confirmButton = {
                 TextButton(onClick = onDismissSettings) {
                     Text("Tutup")
-                }
-            }
-        )
-    }
-
-    // Google Login Verification Dialog before opening Google Apps Script links
-    val pendingGoogleDest = uiState.pendingGoogleLoginDestination
-    if (pendingGoogleDest != null) {
-        AlertDialog(
-            onDismissRequest = onDismissGoogleLoginPrompt,
-            title = { Text("Login Akun Google Diperlukan") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = "Halaman \"${pendingGoogleDest.title}\" berjalan di Google Apps Script dan membutuhkan akun Google yang sudah login di WebView aplikasi.",
-                        style = MaterialTheme.typography.bodyMedium
-                    )
-                    Text(
-                        text = "Silakan login Google terlebih dahulu agar formulir absensi / report tidak meminta ulang atau menolak akses.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = { onStartGoogleLogin(pendingGoogleDest) },
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp)
-                ) {
-                    Text("Login Google Dulu")
-                }
-            },
-            dismissButton = {
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    TextButton(onClick = onDismissGoogleLoginPrompt) {
-                        Text("Batal")
-                    }
-                    TextButton(onClick = onConfirmAlreadyLoggedIn) {
-                        Text("Sudah Login, Lanjut")
-                    }
                 }
             }
         )
@@ -804,11 +722,12 @@ fun HomeScreen(
 private fun PermissionStatusCard(
     hasNotificationPermission: Boolean,
     canScheduleExactAlarms: Boolean,
+    hasLocationPermission: Boolean,
     onRequestNotificationPermission: () -> Unit,
-    onRequestLocationPermission: () -> Unit = {},
+    onRequestLocationPermission: () -> Unit,
     onOpenExactAlarmSettings: () -> Unit
 ) {
-    val allGranted = hasNotificationPermission && canScheduleExactAlarms
+    val allGranted = hasNotificationPermission && canScheduleExactAlarms && hasLocationPermission
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(

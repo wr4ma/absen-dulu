@@ -37,7 +37,6 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
@@ -107,7 +106,6 @@ fun hasLocationPermission(context: Context): Boolean {
 fun ServiceWebViewScreen(
     destination: ServiceDestination,
     onClose: () -> Unit,
-    onGoogleLoginDetected: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -139,7 +137,7 @@ fun ServiceWebViewScreen(
     }
 
     LaunchedEffect(destination) {
-        if (destination != ServiceDestination.GOOGLE_LOGIN && !hasLocationPermission(context)) {
+        if (!hasLocationPermission(context)) {
             locationPermissionLauncher.launch(
                 arrayOf(
                     Manifest.permission.ACCESS_FINE_LOCATION,
@@ -234,11 +232,7 @@ fun ServiceWebViewScreen(
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = if (destination == ServiceDestination.GOOGLE_LOGIN) {
-                                "Login akun Google lalu tekan Selesai"
-                            } else {
-                                "Sesi login & akses lokasi GPS aktif di dalam aplikasi"
-                            },
+                            text = "Sesi login & akses lokasi GPS aktif di dalam aplikasi",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
@@ -265,21 +259,6 @@ fun ServiceWebViewScreen(
                     }
                 },
                 actions = {
-                    if (destination == ServiceDestination.GOOGLE_LOGIN) {
-                        TextButton(
-                            onClick = {
-                                flushWebViewCookies()
-                                onGoogleLoginDetected()
-                                onClose()
-                            }
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Check,
-                                contentDescription = "Selesai login Google"
-                            )
-                            Text("Selesai")
-                        }
-                    }
                     IconButton(
                         onClick = {
                             errorMessage = null
@@ -430,11 +409,6 @@ fun ServiceWebViewScreen(
                                     isLoading = false
                                     canGoBack = view?.canGoBack() ?: false
                                     flushWebViewCookies()
-                                    if (GoogleSessionHelper.hasActiveGoogleCookie() ||
-                                        GoogleSessionHelper.isGoogleSignedInLandingUrl(url)
-                                    ) {
-                                        onGoogleLoginDetected()
-                                    }
                                 }
 
                                 override fun onReceivedError(
