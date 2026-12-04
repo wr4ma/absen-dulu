@@ -1,5 +1,9 @@
 # Absen dulu ah! 🔔
 
+![Versi APK](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fwr4ma%2Fabsen-dulu%2Fmain%2Freleased%2Fversion.json&query=%24.versionName&label=versi%20APK&color=3DDC84&logo=android&logoColor=white)
+![Last Commit](https://img.shields.io/github/last-commit/wr4ma/absen-dulu?label=update%20terakhir&logo=github)
+![Platform](https://img.shields.io/badge/platform-Android-3DDC84?logo=android&logoColor=white)
+
 Aplikasi Android internal yang mengingatkan kamu untuk **clock-in**, **clock-out**, dan mengisi **resume harian**. Halaman **MyRobin**, **BPOID**, dan **Report** juga bisa dibuka langsung di dalam aplikasi.
 
 > ℹ️ Aplikasi ini hanya **pengingat dan pembuka halaman web**. Aplikasi **tidak** menyimpan password dan **tidak** melakukan absen atau kirim report otomatis.
@@ -22,31 +26,3 @@ Aplikasi Android internal yang mengingatkan kamu untuk **clock-in**, **clock-out
 **Perlu diketahui:**
 - Android tidak mengizinkan aplikasi membuka layar sendiri dari background, jadi pengingat selalu berupa notifikasi.
 - Login MyRobin dan Google bergantung pada pengaturan cookie dan keamanan akun kamu.
-
----
-
-## 🛠️ Untuk Developer
-
-**Build APK debug**
-
-Butuh Android Studio Ladybug (2024.2+) atau JDK 17 + Android SDK API 35 + Gradle 8.9.
-
-```bash
-gradle assembleDebug
-```
-Hasil: `app/build/outputs/apk/debug/app-debug.apk`
-
-**Jalankan test**
-
-```bash
-gradle testDebugUnitTest
-```
-Laporan: `app/build/reports/tests/testDebugUnitTest/index.html`
-
-**GitHub Actions**
-
-1. Taruh file ZIP di folder `packages/` (mis. `first.zip` atau `update.zip`), lalu commit dan push.
-2. Di tab **Actions**, jalankan:
-   - **Push First ZIP to Repository Root**: untuk setup awal.
-   - **Apply Update ZIP Overlay**: untuk update tanpa menghapus file lama.
-3. **Android Debug Build & Unit Tests** jalan otomatis di setiap push/PR dan menghasilkan APK debug.
