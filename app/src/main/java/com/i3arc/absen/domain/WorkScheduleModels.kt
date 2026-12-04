@@ -5,6 +5,11 @@ import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZonedDateTime
 
+enum class HomeTab(val label: String) {
+    HOME("Home"),
+    SUMMARY("Summary")
+}
+
 enum class ThemeMode(val label: String, val description: String) {
     SYSTEM("Ikuti Sistem (Default)", "Otomatis menyesuaikan tema perangkat"),
     LIGHT("Light Mode", "Tampilan terang setiap saat"),
@@ -16,13 +21,49 @@ enum class ThemeMode(val label: String, val description: String) {
     }
 }
 
+data class DailyAttendanceRecord(
+    val date: LocalDate,
+    val clockInTime: LocalTime,
+    val clockOutTime: LocalTime,
+    val resumeCompleted: Boolean
+) {
+    fun encode(): String =
+        "${date}|${clockInTime.hour}:${clockInTime.minute}|${clockOutTime.hour}:${clockOutTime.minute}|$resumeCompleted"
+
+    companion object {
+        fun decode(raw: String): DailyAttendanceRecord? {
+            val parts = raw.split("|")
+            if (parts.size != 4) return null
+            val date = runCatching { LocalDate.parse(parts[0]) }.getOrNull() ?: return null
+            val inParts = parts[1].split(":")
+            val outParts = parts[2].split(":")
+            if (inParts.size != 2 || outParts.size != 2) return null
+            val clockIn = runCatching {
+                LocalTime.of(inParts[0].toInt().coerceIn(0, 23), inParts[1].toInt().coerceIn(0, 59))
+            }.getOrNull() ?: return null
+            val clockOut = runCatching {
+                LocalTime.of(outParts[0].toInt().coerceIn(0, 23), outParts[1].toInt().coerceIn(0, 59))
+            }.getOrNull() ?: return null
+            val resume = parts[3].toBooleanStrictOrNull() ?: false
+            return DailyAttendanceRecord(
+                date = date,
+                clockInTime = clockIn,
+                clockOutTime = clockOut,
+                resumeCompleted = resume
+            )
+        }
+    }
+}
+
 data class WorkScheduleSettings(
     val clockInTime: LocalTime = DEFAULT_CLOCK_IN,
     val manualClockOutEnabled: Boolean = false,
     val manualClockOutTime: LocalTime = DEFAULT_CLOCK_IN.plusHours(9).plusMinutes(30),
     val activeDays: Set<DayOfWeek> = DayOfWeek.entries.toSet(),
     val resumeCompletedDate: String? = null,
-    val themeMode: ThemeMode = ThemeMode.SYSTEM
+    val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val acknowledgedDisclaimerVersionCode: Int = 0,
+    val dailyRecords: Map<LocalDate, DailyAttendanceRecord> = emptyMap()
 ) {
     val effectiveClockOutTime: LocalTime
         get() = if (manualClockOutEnabled) {
@@ -32,7 +73,7 @@ data class WorkScheduleSettings(
         }
 
     fun isResumeCompletedFor(date: LocalDate): Boolean {
-        return resumeCompletedDate == date.toString()
+        return resumeCompletedDate == date.toString() || (dailyRecords[date]?.resumeCompleted == true)
     }
 
     companion object {

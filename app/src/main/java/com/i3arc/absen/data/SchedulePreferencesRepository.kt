@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.i3arc.absen.domain.DailyAttendanceRecord
 import com.i3arc.absen.domain.ThemeMode
 import com.i3arc.absen.domain.WorkScheduleCalculator
 import com.i3arc.absen.domain.WorkScheduleSettings
@@ -18,6 +19,7 @@ import kotlinx.coroutines.flow.map
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalTime
+import java.time.ZoneId
 
 val Context.scheduleDataStore: DataStore<Preferences> by preferencesDataStore(name = "absen_schedule_prefs")
 
@@ -33,6 +35,8 @@ class SchedulePreferencesRepository(
         val ACTIVE_DAYS = stringSetPreferencesKey("active_days")
         val RESUME_COMPLETED_DATE = stringPreferencesKey("resume_completed_date")
         val THEME_MODE = stringPreferencesKey("theme_mode")
+        val ACKNOWLEDGED_DISCLAIMER_VERSION = intPreferencesKey("acknowledged_disclaimer_version")
+        val DAILY_RECORDS = stringSetPreferencesKey("daily_records")
     }
 
     val settingsFlow: Flow<WorkScheduleSettings> = dataStore.data.map { prefs ->
@@ -65,6 +69,11 @@ class SchedulePreferencesRepository(
 
         val completedDate = prefs[Keys.RESUME_COMPLETED_DATE]
         val themeMode = ThemeMode.fromName(prefs[Keys.THEME_MODE])
+        val ackDisclaimerVersion = prefs[Keys.ACKNOWLEDGED_DISCLAIMER_VERSION] ?: 0
+        val decodedRecords = prefs[Keys.DAILY_RECORDS]
+            ?.mapNotNull { DailyAttendanceRecord.decode(it) }
+            ?.associateBy { it.date }
+            .orEmpty()
 
         return WorkScheduleSettings(
             clockInTime = clockIn,
@@ -72,11 +81,47 @@ class SchedulePreferencesRepository(
             manualClockOutTime = manualOut,
             activeDays = activeDays,
             resumeCompletedDate = completedDate,
-            themeMode = themeMode
+            themeMode = themeMode,
+            acknowledgedDisclaimerVersionCode = ackDisclaimerVersion,
+            dailyRecords = decodedRecords
         )
     }
 
+    private fun upsertRecordInMap(
+        existing: Map<LocalDate, DailyAttendanceRecord>,
+        date: LocalDate,
+        clockIn: LocalTime,
+        clockOut: LocalTime,
+        resumeCompleted: Boolean
+    ): Set<String> {
+        val updated = existing.toMutableMap()
+        updated[date] = DailyAttendanceRecord(
+            date = date,
+            clockInTime = clockIn,
+            clockOutTime = clockOut,
+            resumeCompleted = resumeCompleted
+        )
+        return updated.values.map { it.encode() }.toSet()
+    }
+
+    suspend fun syncTodaySnapshot(today: LocalDate): WorkScheduleSettings {
+        dataStore.edit { prefs ->
+            val current = mapPreferences(prefs)
+            val resumeDone = current.resumeCompletedDate == today.toString() ||
+                (current.dailyRecords[today]?.resumeCompleted == true)
+            prefs[Keys.DAILY_RECORDS] = upsertRecordInMap(
+                existing = current.dailyRecords,
+                date = today,
+                clockIn = current.clockInTime,
+                clockOut = current.effectiveClockOutTime,
+                resumeCompleted = resumeDone
+            )
+        }
+        return getCurrentSettings()
+    }
+
     suspend fun updateClockInTime(newClockIn: LocalTime): WorkScheduleSettings {
+        val today = LocalDate.now(ZoneId.systemDefault())
         dataStore.edit { prefs ->
             prefs[Keys.CLOCK_IN_HOUR] = newClockIn.hour
             prefs[Keys.CLOCK_IN_MINUTE] = newClockIn.minute
@@ -86,11 +131,20 @@ class SchedulePreferencesRepository(
                 prefs[Keys.MANUAL_CLOCK_OUT_HOUR] = autoOut.hour
                 prefs[Keys.MANUAL_CLOCK_OUT_MINUTE] = autoOut.minute
             }
+            val updated = mapPreferences(prefs)
+            prefs[Keys.DAILY_RECORDS] = upsertRecordInMap(
+                existing = updated.dailyRecords,
+                date = today,
+                clockIn = updated.clockInTime,
+                clockOut = updated.effectiveClockOutTime,
+                resumeCompleted = updated.isResumeCompletedFor(today)
+            )
         }
         return getCurrentSettings()
     }
 
     suspend fun setManualClockOutEnabled(enabled: Boolean): WorkScheduleSettings {
+        val today = LocalDate.now(ZoneId.systemDefault())
         dataStore.edit { prefs ->
             prefs[Keys.MANUAL_CLOCK_OUT_ENABLED] = enabled
             if (!enabled) {
@@ -102,15 +156,32 @@ class SchedulePreferencesRepository(
                 prefs[Keys.MANUAL_CLOCK_OUT_HOUR] = autoOut.hour
                 prefs[Keys.MANUAL_CLOCK_OUT_MINUTE] = autoOut.minute
             }
+            val updated = mapPreferences(prefs)
+            prefs[Keys.DAILY_RECORDS] = upsertRecordInMap(
+                existing = updated.dailyRecords,
+                date = today,
+                clockIn = updated.clockInTime,
+                clockOut = updated.effectiveClockOutTime,
+                resumeCompleted = updated.isResumeCompletedFor(today)
+            )
         }
         return getCurrentSettings()
     }
 
     suspend fun updateManualClockOutTime(newClockOut: LocalTime): WorkScheduleSettings {
+        val today = LocalDate.now(ZoneId.systemDefault())
         dataStore.edit { prefs ->
             prefs[Keys.MANUAL_CLOCK_OUT_ENABLED] = true
             prefs[Keys.MANUAL_CLOCK_OUT_HOUR] = newClockOut.hour
             prefs[Keys.MANUAL_CLOCK_OUT_MINUTE] = newClockOut.minute
+            val updated = mapPreferences(prefs)
+            prefs[Keys.DAILY_RECORDS] = upsertRecordInMap(
+                existing = updated.dailyRecords,
+                date = today,
+                clockIn = updated.clockInTime,
+                clockOut = updated.effectiveClockOutTime,
+                resumeCompleted = updated.isResumeCompletedFor(today)
+            )
         }
         return getCurrentSettings()
     }
@@ -141,6 +212,14 @@ class SchedulePreferencesRepository(
                     prefs.remove(Keys.RESUME_COMPLETED_DATE)
                 }
             }
+            val updated = mapPreferences(prefs)
+            prefs[Keys.DAILY_RECORDS] = upsertRecordInMap(
+                existing = updated.dailyRecords,
+                date = date,
+                clockIn = updated.clockInTime,
+                clockOut = updated.effectiveClockOutTime,
+                resumeCompleted = completed
+            )
         }
         return getCurrentSettings()
     }
@@ -152,9 +231,13 @@ class SchedulePreferencesRepository(
         return getCurrentSettings()
     }
 
-    /**
-     * Clears stale resume completion flags from previous local dates.
-     */
+    suspend fun acknowledgeDisclaimer(versionCode: Int): WorkScheduleSettings {
+        dataStore.edit { prefs ->
+            prefs[Keys.ACKNOWLEDGED_DISCLAIMER_VERSION] = versionCode
+        }
+        return getCurrentSettings()
+    }
+
     suspend fun normalizeResumeDateIfNeeded(today: LocalDate): WorkScheduleSettings {
         dataStore.edit { prefs ->
             val saved = prefs[Keys.RESUME_COMPLETED_DATE]
@@ -162,12 +245,16 @@ class SchedulePreferencesRepository(
                 prefs.remove(Keys.RESUME_COMPLETED_DATE)
             }
         }
-        return getCurrentSettings()
+        return syncTodaySnapshot(today)
     }
 
     suspend fun resetAllSettings(): WorkScheduleSettings {
+        val currentDisclaimerVersion = getCurrentSettings().acknowledgedDisclaimerVersionCode
         dataStore.edit { prefs ->
             prefs.clear()
+            if (currentDisclaimerVersion > 0) {
+                prefs[Keys.ACKNOWLEDGED_DISCLAIMER_VERSION] = currentDisclaimerVersion
+            }
         }
         return getCurrentSettings()
     }

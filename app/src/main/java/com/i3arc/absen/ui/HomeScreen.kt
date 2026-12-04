@@ -6,29 +6,44 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.AccessTime
 import androidx.compose.material.icons.filled.BatteryChargingFull
+import androidx.compose.material.icons.filled.BugReport
+import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.OpenInBrowser
 import androidx.compose.material.icons.filled.RestartAlt
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SystemUpdate
@@ -42,42 +57,77 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.DialogProperties
 import com.i3arc.absen.BuildConfig
+import com.i3arc.absen.domain.DailyAttendanceRecord
+import com.i3arc.absen.domain.HomeTab
 import com.i3arc.absen.domain.ServiceDestination
 import com.i3arc.absen.domain.ThemeMode
 import com.i3arc.absen.domain.WorkScheduleCalculator
 import java.time.DayOfWeek
+import java.time.LocalDate
 import java.time.LocalTime
+import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 private val indonesianLocale: Locale = Locale.forLanguageTag("id-ID")
 private val dateFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("EEEE, dd MMMM yyyy", indonesianLocale)
+private val monthYearFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("MMMM yyyy", indonesianLocale)
 private val timeFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
+
+private const val DISCLAIMER_TEXT = """DISCLAIMER
+
+Aplikasi ini merupakan aplikasi independen dan tidak memiliki afiliasi atau hubungan resmi dengan MyRobin. Aplikasi ini dibuat semata-mata sebagai alat bantu pengingat absensi untuk meminimalkan risiko lupa melakukan absensi yang dapat berdampak pada pencatatan kehadiran maupun perhitungan gaji.
+
+Apabila terdapat pihak yang merasa dirugikan atau menganggap aplikasi ini melanggar hak cipta maupun hak kekayaan intelektual, silakan hubungi developer melalui kontak yang tersedia pada menu Settings.
+
+Apabila Anda ingin mengajukan penghapusan aplikasi ini, silakan hubungi developer melalui menu Settings.
+
+Terima kasih."""
 
 @SuppressLint("BatteryLife")
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun HomeScreen(
     uiState: MainUiState,
+    onSelectTab: (HomeTab) -> Unit = {},
+    onChangeSummaryMonth: (YearMonth) -> Unit = {},
+    onSelectSummaryDate: (LocalDate) -> Unit = {},
+    onAcknowledgeDisclaimer: () -> Unit = {},
+    onDebugTriggerInstantNotification: () -> Unit = {},
+    onDebugTrigger5SecondHomeClockInNotification: () -> Unit = {},
     onClockInChanged: (LocalTime) -> Unit,
     onManualClockOutToggled: (Boolean) -> Unit,
     onManualClockOutChanged: (LocalTime) -> Unit,
@@ -104,10 +154,6 @@ fun HomeScreen(
     val context = LocalContext.current
     val settings = uiState.settings
     val availableUpdate = uiState.availableUpdate
-    val isResumeDoneToday = settings.isResumeCompletedFor(uiState.today)
-    val duration = WorkScheduleCalculator.shiftDuration(settings)
-    val durationHours = duration.toHours()
-    val durationMinutes = duration.toMinutes() % 60
 
     val openExactAlarmSettings = {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -185,416 +231,98 @@ fun HomeScreen(
                     }
                 }
             )
+        },
+        bottomBar = {
+            NavigationBar(
+                modifier = Modifier.testTag("bottom_navigation_bar")
+            ) {
+                NavigationBarItem(
+                    selected = uiState.selectedTab == HomeTab.HOME,
+                    onClick = { onSelectTab(HomeTab.HOME) },
+                    icon = {
+                        Icon(
+                            imageVector = Icons.Default.Home,
+                            contentDescription = "Home"
+                        )
+                    },
+                    label = { Text("Home") },
+                    modifier = Modifier.testTag("nav_item_home")
+                )
+                NavigationBarItem(
+                    selected = uiState.selectedTab == HomeTab.SUMMARY,
+                    onClick = { onSelectTab(HomeTab.SUMMARY) },
+                    icon = {
+                        Icon(
+                            imageVector = Icons.Default.CalendarMonth,
+                            contentDescription = "Summary"
+                        )
+                    },
+                    label = { Text("Summary") },
+                    modifier = Modifier.testTag("nav_item_summary")
+                )
+            }
         }
     ) { innerPadding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .verticalScroll(rememberScrollState())
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            // Available Update Banner
-            if (availableUpdate != null) {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.primaryContainer
-                    )
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(14.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Versi Baru Tersedia (v${availableUpdate.versionName})",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer
-                            )
-                            Text(
-                                text = "Pembaruan langsung tanpa hapus data lama.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Button(
-                            onClick = onOpenUpdateDialog,
-                            modifier = Modifier.defaultMinSize(minHeight = 48.dp)
-                        ) {
-                            Text("Update")
-                        }
-                    }
-                }
-            }
-
-            // Status message from manual update check (when Settings dialog is closed)
-            val statusMsg = uiState.updateStatusMessage
-            if (statusMsg != null && !uiState.showUpdateDialog && !uiState.showSettingsDialog) {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceVariant
-                    )
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 10.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = statusMsg,
-                            style = MaterialTheme.typography.bodySmall,
-                            modifier = Modifier.weight(1f)
-                        )
-                        TextButton(onClick = onClearUpdateMessage) {
-                            Text("Tutup")
-                        }
-                    }
-                }
-            }
-
-            // 1. [Izin] — Tampil hanya jika masih ada izin yang belum diberikan; otomatis hilang jika semua izin aktif
-            if (!uiState.allPermissionsGranted) {
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("permission_section"),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.errorContainer
-                    )
-                ) {
-                    Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Warning,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onErrorContainer
-                            )
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "Izin Aplikasi ($missingPermissionsCount Belum Aktif)",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onErrorContainer
-                                )
-                                Text(
-                                    text = "Aktifkan lokasi, notifikasi, alarm tepat waktu, dan pengecualian baterai agar pengingat serta absensi berjalan lancar.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onErrorContainer
-                                )
-                            }
-                        }
-
-                        Button(
-                            onClick = onOpenPermissionsDialog,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("open_permissions_popup_button")
-                        ) {
-                            Icon(Icons.Default.Security, contentDescription = null)
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("Atur Semua Izin Aplikasi")
-                        }
-                    }
-                }
-            }
-
-            // 2. [Absen] — Fokus pada pengaturan Clock-in & Clock-out serta tombol Absen MyRobin & BPOID
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("absen_section"),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Text(
-                        text = "Absen",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold
-                    )
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Clock-in",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Text(
-                                text = settings.clockInTime.format(timeFormatter),
-                                style = MaterialTheme.typography.headlineSmall,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.testTag("clock_in_value")
-                            )
-                        }
-                        OutlinedButton(
-                            onClick = {
-                                TimePickerDialog(
-                                    context,
-                                    { _, hour, minute ->
-                                        onClockInChanged(LocalTime.of(hour, minute))
-                                    },
-                                    settings.clockInTime.hour,
-                                    settings.clockInTime.minute,
-                                    true
-                                ).show()
-                            },
-                            modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        ) {
-                            Icon(Icons.Default.AccessTime, contentDescription = null)
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Ubah Clock-in")
-                        }
-                    }
-
-                    HorizontalDivider()
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Clock-out (${if (settings.manualClockOutEnabled) "Manual" else "Otomatis +9 jam 30 menit"})",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Text(
-                                text = settings.effectiveClockOutTime.format(timeFormatter),
-                                style = MaterialTheme.typography.headlineSmall,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.testTag("clock_out_value")
-                            )
-                        }
-                        OutlinedButton(
-                            onClick = {
-                                val currentOut = settings.effectiveClockOutTime
-                                TimePickerDialog(
-                                    context,
-                                    { _, hour, minute ->
-                                        onManualClockOutChanged(LocalTime.of(hour, minute))
-                                    },
-                                    currentOut.hour,
-                                    currentOut.minute,
-                                    true
-                                ).show()
-                            },
-                            enabled = settings.manualClockOutEnabled,
-                            modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        ) {
-                            Icon(Icons.Default.AccessTime, contentDescription = null)
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Ubah Clock-out")
-                        }
-                    }
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .defaultMinSize(minHeight = 48.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Atur clock-out manual",
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.Medium
-                            )
-                            Text(
-                                text = "Jika nonaktif, clock-out otomatis mengikuti clock-in + 09:30.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        Switch(
-                            checked = settings.manualClockOutEnabled,
-                            onCheckedChange = onManualClockOutToggled,
-                            modifier = Modifier
-                                .testTag("manual_clock_out_switch")
-                                .semantics { contentDescription = "Atur clock-out manual" }
-                        )
-                    }
-
-                    // Active schedule summary box
-                    Card(
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.primaryContainer
-                        ),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Text(
-                                text = "Jadwal Berlaku: ${settings.clockInTime.format(timeFormatter)} – ${settings.effectiveClockOutTime.format(timeFormatter)} (${durationHours}j ${durationMinutes}m)",
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer
-                            )
-                            val nextReminderText = uiState.nextClockInReminder?.let {
-                                "Pengingat clock-in berikutnya: ${it.toLocalDate().format(dateFormatter)} pukul ${it.toLocalTime().format(timeFormatter)}"
-                            } ?: "Tidak ada hari aktif yang dipilih."
-                            Text(
-                                text = nextReminderText,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer
-                            )
-                        }
-                    }
-
-                    Text(
-                        text = "Hari Aktif Pengingat",
-                        style = MaterialTheme.typography.labelLarge
-                    )
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        DayOfWeek.entries.forEach { day ->
-                            val selected = day in settings.activeDays
-                            FilterChip(
-                                selected = selected,
-                                onClick = { onDayToggled(day) },
-                                label = { Text(day.shortIndonesianName()) },
-                                modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            )
-                        }
-                    }
-
-                    HorizontalDivider()
-
-                    // Tombol Absen MyRobin & BPOID di bagian bawah section Absen
-                    listOf(ServiceDestination.MY_ROBIN, ServiceDestination.BPOID).forEach { destination ->
-                        Button(
-                            onClick = { onOpenWebDestination(destination) },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .defaultMinSize(minHeight = 52.dp)
-                                .testTag("service_button_${destination.id}")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.OpenInBrowser,
-                                contentDescription = null
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = destination.title,
-                                style = MaterialTheme.typography.labelLarge
-                            )
-                        }
-                    }
-                }
-            }
-
-            // 3. [Report Resume] — Fokus pada pengecekan resume harian + tombol Report untuk mengisi resume
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("report_resume_section"),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Text(
-                        text = "Report Resume",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .defaultMinSize(minHeight = 48.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Checkbox(
-                            checked = isResumeDoneToday,
-                            onCheckedChange = onResumeCompletedChanged,
-                            modifier = Modifier
-                                .testTag("resume_completed_checkbox")
-                                .semantics { contentDescription = "Resume harian sudah diisi" }
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Resume harian sudah diisi",
-                                style = MaterialTheme.typography.bodyLarge,
-                                fontWeight = FontWeight.Medium
-                            )
-                            Text(
-                                text = if (isResumeDoneToday) {
-                                    "Selesai untuk hari ini (${uiState.today}). Status otomatis reset besok."
-                                } else {
-                                    "Pengingat aktif setiap 2 jam mulai pukul ${settings.clockInTime.plusHours(2).format(timeFormatter)} hingga ${settings.effectiveClockOutTime.format(timeFormatter)}."
-                                },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-
-                    if (!isResumeDoneToday) {
-                        val slotSummary = if (uiState.upcomingResumeSlots.isEmpty()) {
-                            "Tidak ada jadwal pengingat resume tersisa untuk hari ini."
-                        } else {
-                            "Slot tersisa hari ini: " + uiState.upcomingResumeSlots.joinToString(", ") {
-                                it.triggerTime.toLocalTime().format(timeFormatter)
-                            }
-                        }
-                        Text(
-                            text = slotSummary,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                    }
-
-                    Button(
-                        onClick = { onOpenWebDestination(ServiceDestination.REPORT) },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .defaultMinSize(minHeight = 52.dp)
-                            .testTag("service_button_${ServiceDestination.REPORT.id}")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Description,
-                            contentDescription = null
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = "Isi Report Resume",
-                            style = MaterialTheme.typography.labelLarge
-                        )
-                    }
-                }
-            }
+        when (uiState.selectedTab) {
+            HomeTab.HOME -> HomeTabContent(
+                uiState = uiState,
+                missingPermissionsCount = missingPermissionsCount,
+                onOpenPermissionsDialog = onOpenPermissionsDialog,
+                onClockInChanged = onClockInChanged,
+                onManualClockOutToggled = onManualClockOutToggled,
+                onManualClockOutChanged = onManualClockOutChanged,
+                onDayToggled = onDayToggled,
+                onResumeCompletedChanged = onResumeCompletedChanged,
+                onOpenWebDestination = onOpenWebDestination,
+                onOpenUpdateDialog = onOpenUpdateDialog,
+                onClearUpdateMessage = onClearUpdateMessage,
+                modifier = Modifier.padding(innerPadding)
+            )
+            HomeTab.SUMMARY -> SummaryTabContent(
+                uiState = uiState,
+                onChangeMonth = onChangeSummaryMonth,
+                onSelectDate = onSelectSummaryDate,
+                modifier = Modifier.padding(innerPadding)
+            )
         }
+    }
+
+    // Disclaimer Dialog — muncul hanya saat pertama kali install atau update versi aplikasi
+    if (uiState.showDisclaimerDialog) {
+        AlertDialog(
+            onDismissRequest = {},
+            properties = DialogProperties(
+                dismissOnBackPress = false,
+                dismissOnClickOutside = false
+            ),
+            title = {
+                Text(
+                    text = "Disclaimer Aplikasi",
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = DISCLAIMER_TEXT,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = onAcknowledgeDisclaimer,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("disclaimer_accept_button")
+                ) {
+                    Text("Saya Mengerti & Lanjutkan")
+                }
+            }
+        )
     }
 
     // Popup Perizinan Aplikasi (Lokasi, Notifikasi, Alarm Tepat Waktu, Pengecualian Baterai)
@@ -664,13 +392,16 @@ fun HomeScreen(
         )
     }
 
-    // Settings Dialog (Tema Tampilan + Pembaruan Aplikasi + Reset Pengaturan)
+    // Settings Dialog (Tema Tampilan + Pembaruan Aplikasi + Menu Debug + Kontak Developer + Reset Pengaturan)
     if (uiState.showSettingsDialog) {
         AlertDialog(
             onDismissRequest = onDismissSettings,
             title = { Text("Pengaturan Aplikasi") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
                     Text(
                         text = "Tema Tampilan",
                         style = MaterialTheme.typography.titleSmall,
@@ -747,6 +478,56 @@ fun HomeScreen(
 
                     HorizontalDivider()
 
+                    // Menu Debug
+                    Text(
+                        text = "Menu Debug",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        text = "Gunakan tombol di bawah untuk menguji notifikasi pengingat secara langsung:",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    OutlinedButton(
+                        onClick = onDebugTriggerInstantNotification,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("debug_instant_notification_button")
+                    ) {
+                        Icon(Icons.Default.NotificationsActive, contentDescription = null)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("1. Test Munculkan Notifikasi Sekarang")
+                    }
+                    OutlinedButton(
+                        onClick = onDebugTrigger5SecondHomeClockInNotification,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("debug_5s_home_notification_button")
+                    ) {
+                        Icon(Icons.Default.BugReport, contentDescription = null)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("2. Kembali ke Home & Notif Clock-in 5 Detik")
+                    }
+
+                    HorizontalDivider()
+
+                    Text(
+                        text = "Kontak Developer",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        text = "Developer: wr4ma
+GitHub: https://github.com/wr4ma/absen-dulu",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+
+                    HorizontalDivider()
+
                     Text(
                         text = "Data & Jadwal",
                         style = MaterialTheme.typography.titleSmall,
@@ -783,7 +564,8 @@ fun HomeScreen(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
-                        text = "Versi terpasang: v${BuildConfig.VERSION_NAME} (build ${BuildConfig.VERSION_CODE})\n" +
+                        text = "Versi terpasang: v${BuildConfig.VERSION_NAME} (build ${BuildConfig.VERSION_CODE})
+" +
                             "Versi baru: v${availableUpdate.versionName} (build ${availableUpdate.versionCode})",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -854,6 +636,777 @@ fun HomeScreen(
                 }
             }
         )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun HomeTabContent(
+    uiState: MainUiState,
+    missingPermissionsCount: Int,
+    onOpenPermissionsDialog: () -> Unit,
+    onClockInChanged: (LocalTime) -> Unit,
+    onManualClockOutToggled: (Boolean) -> Unit,
+    onManualClockOutChanged: (LocalTime) -> Unit,
+    onDayToggled: (DayOfWeek) -> Unit,
+    onResumeCompletedChanged: (Boolean) -> Unit,
+    onOpenWebDestination: (ServiceDestination) -> Unit,
+    onOpenUpdateDialog: () -> Unit,
+    onClearUpdateMessage: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val settings = uiState.settings
+    val availableUpdate = uiState.availableUpdate
+    val isResumeDoneToday = settings.isResumeCompletedFor(uiState.today)
+    val duration = WorkScheduleCalculator.shiftDuration(settings)
+    val durationHours = duration.toHours()
+    val durationMinutes = duration.toMinutes() % 60
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        if (availableUpdate != null) {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.primaryContainer
+                )
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Versi Baru Tersedia (v${availableUpdate.versionName})",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                        Text(
+                            text = "Pembaruan langsung tanpa hapus data lama.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Button(
+                        onClick = onOpenUpdateDialog,
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                    ) {
+                        Text("Update")
+                    }
+                }
+            }
+        }
+
+        val statusMsg = uiState.updateStatusMessage
+        if (statusMsg != null && !uiState.showUpdateDialog && !uiState.showSettingsDialog) {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceVariant
+                )
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = statusMsg,
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(onClick = onClearUpdateMessage) {
+                        Text("Tutup")
+                    }
+                }
+            }
+        }
+
+        // 1. [Izin] — Tampil hanya jika masih ada izin yang belum diberikan; otomatis hilang jika semua izin aktif
+        if (!uiState.allPermissionsGranted) {
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("permission_section"),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.errorContainer
+                )
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Warning,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onErrorContainer
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Izin Aplikasi ($missingPermissionsCount Belum Aktif)",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onErrorContainer
+                            )
+                            Text(
+                                text = "Aktifkan lokasi, notifikasi, alarm tepat waktu, dan pengecualian baterai agar pengingat serta absensi berjalan lancar.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onErrorContainer
+                            )
+                        }
+                    }
+
+                    Button(
+                        onClick = onOpenPermissionsDialog,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("open_permissions_popup_button")
+                    ) {
+                        Icon(Icons.Default.Security, contentDescription = null)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Atur Semua Izin Aplikasi")
+                    }
+                }
+            }
+        }
+
+        // 2. [Absen] — Fokus pada pengaturan Clock-in & Clock-out serta tombol Absen MyRobin & BPOID
+        Card(
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("absen_section"),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(
+                    text = "Absen",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Clock-in",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            text = settings.clockInTime.format(timeFormatter),
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.testTag("clock_in_value")
+                        )
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            TimePickerDialog(
+                                context,
+                                { _, hour, minute ->
+                                    onClockInChanged(LocalTime.of(hour, minute))
+                                },
+                                settings.clockInTime.hour,
+                                settings.clockInTime.minute,
+                                true
+                            ).show()
+                        },
+                        modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    ) {
+                        Icon(Icons.Default.AccessTime, contentDescription = null)
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Ubah Clock-in")
+                    }
+                }
+
+                HorizontalDivider()
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Clock-out (${if (settings.manualClockOutEnabled) "Manual" else "Otomatis +9 jam 30 menit"})",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            text = settings.effectiveClockOutTime.format(timeFormatter),
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.testTag("clock_out_value")
+                        )
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            val currentOut = settings.effectiveClockOutTime
+                            TimePickerDialog(
+                                context,
+                                { _, hour, minute ->
+                                    onManualClockOutChanged(LocalTime.of(hour, minute))
+                                },
+                                currentOut.hour,
+                                currentOut.minute,
+                                true
+                            ).show()
+                        },
+                        enabled = settings.manualClockOutEnabled,
+                        modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    ) {
+                        Icon(Icons.Default.AccessTime, contentDescription = null)
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Ubah Clock-out")
+                    }
+                }
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Atur clock-out manual",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Text(
+                            text = "Jika nonaktif, clock-out otomatis mengikuti clock-in + 09:30.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = settings.manualClockOutEnabled,
+                        onCheckedChange = onManualClockOutToggled,
+                        modifier = Modifier
+                            .testTag("manual_clock_out_switch")
+                            .semantics { contentDescription = "Atur clock-out manual" }
+                    )
+                }
+
+                Card(
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.primaryContainer
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = "Jadwal Berlaku: ${settings.clockInTime.format(timeFormatter)} – ${settings.effectiveClockOutTime.format(timeFormatter)} (${durationHours}j ${durationMinutes}m)",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                        val nextReminderText = uiState.nextClockInReminder?.let {
+                            "Pengingat clock-in berikutnya: ${it.toLocalDate().format(dateFormatter)} pukul ${it.toLocalTime().format(timeFormatter)}"
+                        } ?: "Tidak ada hari aktif yang dipilih."
+                        Text(
+                            text = nextReminderText,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                    }
+                }
+
+                Text(
+                    text = "Hari Aktif Pengingat",
+                    style = MaterialTheme.typography.labelLarge
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    DayOfWeek.entries.forEach { day ->
+                        val selected = day in settings.activeDays
+                        FilterChip(
+                            selected = selected,
+                            onClick = { onDayToggled(day) },
+                            label = { Text(day.shortIndonesianName()) },
+                            modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        )
+                    }
+                }
+
+                HorizontalDivider()
+
+                listOf(ServiceDestination.MY_ROBIN, ServiceDestination.BPOID).forEach { destination ->
+                    Button(
+                        onClick = { onOpenWebDestination(destination) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 52.dp)
+                            .testTag("service_button_${destination.id}")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.OpenInBrowser,
+                            contentDescription = null
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = destination.title,
+                            style = MaterialTheme.typography.labelLarge
+                        )
+                    }
+                }
+            }
+        }
+
+        // 3. [Report Resume] — Fokus pada pengecekan resume harian + tombol Report untuk mengisi resume
+        Card(
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("report_resume_section"),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    text = "Report Resume",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Checkbox(
+                        checked = isResumeDoneToday,
+                        onCheckedChange = onResumeCompletedChanged,
+                        modifier = Modifier
+                            .testTag("resume_completed_checkbox")
+                            .semantics { contentDescription = "Resume harian sudah diisi" }
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Resume harian sudah diisi",
+                            style = MaterialTheme.typography.bodyLarge,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Text(
+                            text = if (isResumeDoneToday) {
+                                "Selesai untuk hari ini (${uiState.today}). Status otomatis reset besok."
+                            } else {
+                                "Pengingat aktif setiap 2 jam mulai pukul ${settings.clockInTime.plusHours(2).format(timeFormatter)} hingga ${settings.effectiveClockOutTime.format(timeFormatter)}."
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+
+                if (!isResumeDoneToday) {
+                    val slotSummary = if (uiState.upcomingResumeSlots.isEmpty()) {
+                        "Tidak ada jadwal pengingat resume tersisa untuk hari ini."
+                    } else {
+                        "Slot tersisa hari ini: " + uiState.upcomingResumeSlots.joinToString(", ") {
+                            it.triggerTime.toLocalTime().format(timeFormatter)
+                        }
+                    }
+                    Text(
+                        text = slotSummary,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+
+                Button(
+                    onClick = { onOpenWebDestination(ServiceDestination.REPORT) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 52.dp)
+                        .testTag("service_button_${ServiceDestination.REPORT.id}")
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Description,
+                        contentDescription = null
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "Isi Report Resume",
+                        style = MaterialTheme.typography.labelLarge
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SummaryTabContent(
+    uiState: MainUiState,
+    onChangeMonth: (YearMonth) -> Unit,
+    onSelectDate: (LocalDate) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val currentMonth = uiState.selectedSummaryMonth
+    val selectedDate = uiState.selectedSummaryDate
+    val settings = uiState.settings
+    val today = uiState.today
+
+    fun resolveRecordForDate(date: LocalDate): DailyAttendanceRecord? {
+        return when {
+            date == today -> DailyAttendanceRecord(
+                date = today,
+                clockInTime = settings.clockInTime,
+                clockOutTime = settings.effectiveClockOutTime,
+                resumeCompleted = settings.isResumeCompletedFor(today)
+            )
+            settings.dailyRecords.containsKey(date) -> settings.dailyRecords[date]
+            date.dayOfWeek in settings.activeDays -> DailyAttendanceRecord(
+                date = date,
+                clockInTime = settings.clockInTime,
+                clockOutTime = settings.effectiveClockOutTime,
+                resumeCompleted = settings.isResumeCompletedFor(date)
+            )
+            else -> null
+        }
+    }
+
+    var dragDeltaX by remember(currentMonth) { mutableFloatStateOf(0f) }
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        Card(
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("summary_calendar_card")
+                .pointerInput(currentMonth) {
+                    detectHorizontalDragGestures(
+                        onDragEnd = {
+                            if (dragDeltaX < -80f) {
+                                onChangeMonth(currentMonth.plusMonths(1))
+                            } else if (dragDeltaX > 80f) {
+                                onChangeMonth(currentMonth.minusMonths(1))
+                            }
+                            dragDeltaX = 0f
+                        },
+                        onHorizontalDrag = { change, dragAmount ->
+                            change.consume()
+                            dragDeltaX += dragAmount
+                        }
+                    )
+                },
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+        ) {
+            Column(
+                modifier = Modifier.padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(
+                        onClick = { onChangeMonth(currentMonth.minusMonths(1)) },
+                        modifier = Modifier.testTag("summary_prev_month")
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                            contentDescription = "Bulan sebelumnya"
+                        )
+                    }
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            text = currentMonth.atDay(1).format(monthYearFormatter).replaceFirstChar {
+                                if (it.isLowerCase()) it.titlecase(indonesianLocale) else it.toString()
+                            },
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "Geser kiri/kanan atau ketuk panah untuk ganti bulan",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    IconButton(
+                        onClick = { onChangeMonth(currentMonth.plusMonths(1)) },
+                        modifier = Modifier.testTag("summary_next_month")
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            contentDescription = "Bulan berikutnya"
+                        )
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    DayOfWeek.entries.forEach { dow ->
+                        Text(
+                            text = dow.shortIndonesianName(),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+
+                val firstDayOfMonth = currentMonth.atDay(1)
+                val leadingEmptyCells = firstDayOfMonth.dayOfWeek.value - 1
+                val totalDays = currentMonth.lengthOfMonth()
+                val totalCells = ((leadingEmptyCells + totalDays + 6) / 7) * 7
+
+                for (rowStart in 0 until totalCells step 7) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        for (offset in 0 until 7) {
+                            val cellIndex = rowStart + offset
+                            val dayNumber = cellIndex - leadingEmptyCells + 1
+                            if (dayNumber !in 1..totalDays) {
+                                Spacer(modifier = Modifier.weight(1f).aspectRatio(0.72f))
+                            } else {
+                                val cellDate = currentMonth.atDay(dayNumber)
+                                val record = resolveRecordForDate(cellDate)
+                                val isSelected = cellDate == selectedDate
+                                val isToday = cellDate == today
+
+                                Surface(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .aspectRatio(0.72f)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable { onSelectDate(cellDate) },
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = when {
+                                        isSelected -> MaterialTheme.colorScheme.primaryContainer
+                                        isToday -> MaterialTheme.colorScheme.secondaryContainer
+                                        else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+                                    },
+                                    border = if (isSelected || isToday) {
+                                        BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
+                                    } else {
+                                        null
+                                    }
+                                ) {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .padding(horizontal = 2.dp, vertical = 3.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Text(
+                                            text = dayNumber.toString(),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = if (isToday || isSelected) FontWeight.Bold else FontWeight.Medium,
+                                            maxLines = 1
+                                        )
+                                        if (record != null) {
+                                            Text(
+                                                text = record.clockInTime.format(timeFormatter),
+                                                fontSize = 8.sp,
+                                                lineHeight = 9.sp,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Clip
+                                            )
+                                            Text(
+                                                text = record.clockOutTime.format(timeFormatter),
+                                                fontSize = 8.sp,
+                                                lineHeight = 9.sp,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Clip
+                                            )
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(7.dp)
+                                                    .clip(CircleShape)
+                                                    .background(
+                                                        if (record.resumeCompleted) {
+                                                            MaterialTheme.colorScheme.primary
+                                                        } else {
+                                                            MaterialTheme.colorScheme.error
+                                                        }
+                                                    )
+                                            )
+                                        } else {
+                                            Text(
+                                                text = "Libur",
+                                                fontSize = 8.sp,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Box(
+                            modifier = Modifier
+                                .size(9.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.primary)
+                        )
+                        Text("Resume Sudah Diisi", style = MaterialTheme.typography.labelSmall)
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Box(
+                            modifier = Modifier
+                                .size(9.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.error)
+                        )
+                        Text("Resume Belum Diisi", style = MaterialTheme.typography.labelSmall)
+                    }
+                }
+            }
+        }
+
+        val selectedRecord = resolveRecordForDate(selectedDate)
+        Card(
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("summary_selected_date_card"),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    text = "Detail Tanggal: ${selectedDate.format(dateFormatter)}",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold
+                )
+                if (selectedRecord != null) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Surface(
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(10.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer
+                        ) {
+                            Column(modifier = Modifier.padding(12.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Icon(Icons.Default.Schedule, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Text("Clock-in", style = MaterialTheme.typography.labelSmall)
+                                }
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    text = selectedRecord.clockInTime.format(timeFormatter),
+                                    style = MaterialTheme.typography.titleLarge,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                        Surface(
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(10.dp),
+                            color = MaterialTheme.colorScheme.secondaryContainer
+                        ) {
+                            Column(modifier = Modifier.padding(12.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Icon(Icons.Default.AccessTime, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Text("Clock-out", style = MaterialTheme.typography.labelSmall)
+                                }
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    text = selectedRecord.clockOutTime.format(timeFormatter),
+                                    style = MaterialTheme.typography.titleLarge,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
+
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(10.dp),
+                        color = if (selectedRecord.resumeCompleted) {
+                            MaterialTheme.colorScheme.primaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.errorContainer
+                        }
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (selectedRecord.resumeCompleted) Icons.Default.CheckCircle else Icons.Default.Warning,
+                                contentDescription = null
+                            )
+                            Text(
+                                text = if (selectedRecord.resumeCompleted) {
+                                    "Status Resume: Sudah diisi"
+                                } else {
+                                    "Status Resume: Belum diisi"
+                                },
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+                } else {
+                    Text(
+                        text = "Hari libur / tidak termasuk dalam jadwal hari aktif pengingat.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
     }
 }
 

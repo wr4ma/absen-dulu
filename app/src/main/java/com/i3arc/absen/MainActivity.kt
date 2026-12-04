@@ -1,6 +1,7 @@
 package com.i3arc.absen
 
 import android.Manifest
+import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -64,6 +65,19 @@ class MainActivity : ComponentActivity() {
                 } else {
                     HomeScreen(
                         uiState = uiState,
+                        onSelectTab = viewModel::onSelectTab,
+                        onChangeSummaryMonth = viewModel::onChangeSummaryMonth,
+                        onSelectSummaryDate = viewModel::onSelectSummaryDate,
+                        onAcknowledgeDisclaimer = viewModel::onAcknowledgeDisclaimer,
+                        onDebugTriggerInstantNotification = viewModel::onDebugTriggerInstantNotification,
+                        onDebugTrigger5SecondHomeClockInNotification = {
+                            viewModel.onDebugSchedule5SecondClockInNotification()
+                            val homeIntent = Intent(Intent.ACTION_MAIN).apply {
+                                addCategory(Intent.CATEGORY_HOME)
+                                flags = Intent.FLAG_ACTIVITY_NEW_TASK
+                            }
+                            startActivity(homeIntent)
+                        },
                         onClockInChanged = viewModel::onClockInChanged,
                         onManualClockOutToggled = viewModel::onManualClockOutToggled,
                         onManualClockOutChanged = viewModel::onManualClockOutChanged,

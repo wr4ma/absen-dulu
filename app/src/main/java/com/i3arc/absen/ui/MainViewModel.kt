@@ -1,14 +1,21 @@
 package com.i3arc.absen.ui
 
+import android.app.AlarmManager
 import android.app.Application
+import android.app.PendingIntent
 import android.content.Context
+import android.content.Intent
+import android.os.Build
 import android.os.PowerManager
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.i3arc.absen.BuildConfig
 import com.i3arc.absen.alarm.AlarmSchedulePrecision
+import com.i3arc.absen.alarm.ReminderReceiver
 import com.i3arc.absen.alarm.ReminderScheduler
 import com.i3arc.absen.data.SchedulePreferencesRepository
 import com.i3arc.absen.data.scheduleDataStore
+import com.i3arc.absen.domain.HomeTab
 import com.i3arc.absen.domain.ScheduledResumeSlot
 import com.i3arc.absen.domain.ServiceDestination
 import com.i3arc.absen.domain.ThemeMode
@@ -28,10 +35,14 @@ import java.io.File
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalTime
+import java.time.YearMonth
 import java.time.ZoneId
 import java.time.ZonedDateTime
 
 data class MainUiState(
+    val selectedTab: HomeTab = HomeTab.HOME,
+    val selectedSummaryMonth: YearMonth = YearMonth.now(),
+    val selectedSummaryDate: LocalDate = LocalDate.now(),
     val settings: WorkScheduleSettings = WorkScheduleSettings(),
     val today: LocalDate = LocalDate.now(),
     val nextClockInReminder: ZonedDateTime? = null,
@@ -45,7 +56,7 @@ data class MainUiState(
     val activeWebDestination: ServiceDestination? = null,
     val showSettingsDialog: Boolean = false,
     val showResetConfirmation: Boolean = false,
-    // Auto-update state
+    val showDisclaimerDialog: Boolean = false,
     val isCheckingUpdate: Boolean = false,
     val availableUpdate: AppReleaseInfo? = null,
     val showUpdateDialog: Boolean = false,
@@ -94,6 +105,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 val canExact = scheduler.canScheduleExactAlarms()
                 val ignoringBattery = checkIgnoringBatteryOptimizations(appContext)
                 val allGranted = hasNotif && hasLoc && canExact && ignoringBattery
+                val shouldShowDisclaimer = normalized.acknowledgedDisclaimerVersionCode != BuildConfig.VERSION_CODE
 
                 _uiState.update { state ->
                     state.copy(
@@ -106,7 +118,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         hasNotificationPermission = hasNotif,
                         hasLocationPermission = hasLoc,
                         isIgnoringBatteryOptimizations = ignoringBattery,
-                        showPermissionsDialog = if (allGranted) false else state.showPermissionsDialog
+                        showPermissionsDialog = if (allGranted) false else state.showPermissionsDialog,
+                        showDisclaimerDialog = shouldShowDisclaimer
                     )
                 }
             }
@@ -135,6 +148,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val precision = scheduler.syncAllReminders(normalized)
             val nextClockIn = WorkScheduleCalculator.nextClockInReminder(now, normalized)
             val resumeSlots = WorkScheduleCalculator.upcomingResumeSlotsForDate(today, now, normalized)
+            val shouldShowDisclaimer = normalized.acknowledgedDisclaimerVersionCode != BuildConfig.VERSION_CODE
 
             _uiState.update { state ->
                 state.copy(
@@ -147,9 +161,76 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     canScheduleExactAlarms = canExact,
                     isIgnoringBatteryOptimizations = ignoringBattery,
                     showPermissionsDialog = if (allGranted) false else state.showPermissionsDialog,
+                    showDisclaimerDialog = shouldShowDisclaimer,
                     alarmPrecision = precision
                 )
             }
+        }
+    }
+
+    fun onSelectTab(tab: HomeTab) {
+        _uiState.update { it.copy(selectedTab = tab) }
+    }
+
+    fun onChangeSummaryMonth(newMonth: YearMonth) {
+        _uiState.update { state ->
+            val dayOfMonth = state.selectedSummaryDate.dayOfMonth.coerceAtMost(newMonth.lengthOfMonth())
+            state.copy(
+                selectedSummaryMonth = newMonth,
+                selectedSummaryDate = newMonth.atDay(dayOfMonth)
+            )
+        }
+    }
+
+    fun onSelectSummaryDate(date: LocalDate) {
+        _uiState.update {
+            it.copy(
+                selectedSummaryDate = date,
+                selectedSummaryMonth = YearMonth.from(date)
+            )
+        }
+    }
+
+    fun onAcknowledgeDisclaimer() {
+        viewModelScope.launch {
+            repository.acknowledgeDisclaimer(BuildConfig.VERSION_CODE)
+            _uiState.update { it.copy(showDisclaimerDialog = false) }
+        }
+    }
+
+    fun onDebugTriggerInstantNotification() {
+        val context = getApplication<Application>()
+        NotificationHelper.showClockInReminder(
+            context = context,
+            clockInTime = _uiState.value.settings.clockInTime
+        )
+    }
+
+    fun onDebugSchedule5SecondClockInNotification() {
+        val context = getApplication<Application>()
+        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        val intent = Intent(context, ReminderReceiver::class.java).apply {
+            action = ReminderReceiver.ACTION_CLOCK_IN_REMINDER
+            putExtra(ReminderReceiver.EXTRA_HOUR, _uiState.value.settings.clockInTime.hour)
+            putExtra(ReminderReceiver.EXTRA_MINUTE, _uiState.value.settings.clockInTime.minute)
+        }
+        val pendingIntent = PendingIntent.getBroadcast(
+            context,
+            9991,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val triggerAtMillis = System.currentTimeMillis() + 5_000L
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !alarmManager.canScheduleExactAlarms()) {
+            alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pendingIntent)
+        } else {
+            alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pendingIntent)
+        }
+        _uiState.update {
+            it.copy(
+                showSettingsDialog = false,
+                selectedTab = HomeTab.HOME
+            )
         }
     }
 
