@@ -1,7 +1,7 @@
 # Absen dulu ah! 🔔
 
 ![Versi APK](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fwr4ma%2Fabsen-dulu%2Fmain%2Freleased%2Fversion.json&query=%24.versionName&label=versi%20APK&color=3DDC84&logo=android&logoColor=white)
-![Last Commit](https://img.shields.io/github/last-commit/wr4ma/absen-dulu?label=last%20update&logo=github)
+![Last Commit](https://img.shields.io/github/last-commit/wr4ma/absen-dulu?label=update%20terakhir&logo=github)
 ![Platform](https://img.shields.io/badge/platform-Android-3DDC84?logo=android&logoColor=white)
 
 Aplikasi Android internal yang mengingatkan kamu untuk **clock-in**, **clock-out**, dan mengisi **resume harian**. Halaman **MyRobin**, **BPOID**, dan **Report** juga bisa dibuka langsung di dalam aplikasi.
@@ -23,6 +23,6 @@ Aplikasi Android internal yang mengingatkan kamu untuk **clock-in**, **clock-out
 - **Alarm & pengingat** (Android 12+): agar pengingat tepat waktu. Jika belum diizinkan, pengingat tetap jalan tapi waktunya bisa kurang presisi.
 - **Jalan otomatis setelah restart**: alarm dijadwalkan ulang saat HP menyala, zona waktu atau jam berubah.
 
-**Perlu diketahui:**
-- Android tidak mengizinkan aplikasi membuka layar sendiri dari background, jadi pengingat selalu berupa notifikasi.
-- Login MyRobin dan Google bergantung pada pengaturan cookie dan keamanan akun kamu.
+## ⬇️ Download
+
+[![Download APK](https://img.shields.io/badge/Download-APK%20Debug-3DDC84?style=for-the-badge&logo=android&logoColor=white)](https://raw.githubusercontent.com/wr4ma/absen-dulu/main/released/app-debug.apk)
