@@ -8,5 +8,5 @@
 .externalNativeBuild
 .cxx
 local.properties
-*.jks
 *.keystore
+!keystore/absen-internal.jks

@@ -4,6 +4,9 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+val ciVersionCode = (project.findProperty("appVersionCode") as? String)?.toIntOrNull() ?: 1
+val ciVersionName = (project.findProperty("appVersionName") as? String)?.takeIf { it.isNotBlank() } ?: "1.0.0"
+
 android {
     namespace = "com.i3arc.absen"
     compileSdk = 35
@@ -12,8 +15,8 @@ android {
         applicationId = "com.i3arc.absen"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = ciVersionCode
+        versionName = ciVersionName
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -21,9 +24,31 @@ android {
         }
     }
 
+    signingConfigs {
+        create("internal") {
+            val ksFile = rootProject.file("keystore/absen-internal.jks")
+            if (ksFile.exists()) {
+                storeFile = ksFile
+                storePassword = "absen1234"
+                keyAlias = "absen_key"
+                keyPassword = "absen1234"
+            }
+        }
+    }
+
     buildTypes {
+        debug {
+            val ksFile = rootProject.file("keystore/absen-internal.jks")
+            if (ksFile.exists()) {
+                signingConfig = signingConfigs.getByName("internal")
+            }
+        }
         release {
             isMinifyEnabled = false
+            val ksFile = rootProject.file("keystore/absen-internal.jks")
+            if (ksFile.exists()) {
+                signingConfig = signingConfigs.getByName("internal")
+            }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"

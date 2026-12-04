@@ -25,6 +25,7 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.OpenInBrowser
 import androidx.compose.material.icons.filled.RestartAlt
+import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -35,6 +36,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
@@ -51,6 +53,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.i3arc.absen.BuildConfig
 import com.i3arc.absen.domain.ServiceDestination
 import com.i3arc.absen.domain.WorkScheduleCalculator
 import java.time.DayOfWeek
@@ -76,6 +79,11 @@ fun HomeScreen(
     onRequestResetConfirmation: () -> Unit,
     onDismissResetConfirmation: () -> Unit,
     onConfirmResetSettings: () -> Unit,
+    onCheckForUpdate: () -> Unit = {},
+    onOpenUpdateDialog: () -> Unit = {},
+    onDismissUpdateDialog: () -> Unit = {},
+    onConfirmDownloadUpdate: () -> Unit = {},
+    onClearUpdateMessage: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -97,13 +105,25 @@ fun HomeScreen(
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = uiState.today.format(dateFormatter),
+                            text = "${uiState.today.format(dateFormatter)} • v${BuildConfig.VERSION_NAME}",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 },
                 actions = {
+                    TextButton(
+                        onClick = onCheckForUpdate,
+                        enabled = !uiState.isCheckingUpdate && !uiState.isDownloadingUpdate,
+                        modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.SystemUpdate,
+                            contentDescription = "Cek update aplikasi"
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(if (uiState.isCheckingUpdate) "Cek..." else "Update")
+                    }
                     TextButton(
                         onClick = onRequestResetConfirmation,
                         modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -127,6 +147,74 @@ fun HomeScreen(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
+            // Available Update Banner (if user dismissed dialog or update is ready)
+            val availableUpdate = uiState.availableUpdate
+            if (availableUpdate != null) {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.primaryContainer
+                    )
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Versi Baru Tersedia (v${availableUpdate.versionName})",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                            Text(
+                                text = "Pembaruan langsung tanpa hapus data lama.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Button(
+                            onClick = onOpenUpdateDialog,
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                        ) {
+                            Text("Update")
+                        }
+                    }
+                }
+            }
+
+            // Status message from manual update check
+            val statusMsg = uiState.updateStatusMessage
+            if (statusMsg != null && !uiState.showUpdateDialog) {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceVariant
+                    )
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = statusMsg,
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.weight(1f)
+                        )
+                        TextButton(onClick = onClearUpdateMessage) {
+                            Text("Tutup")
+                        }
+                    }
+                }
+            }
+
             // Permission Status Banner
             PermissionStatusCard(
                 hasNotificationPermission = uiState.hasNotificationPermission,
@@ -419,6 +507,70 @@ fun HomeScreen(
                 }
             }
         }
+    }
+
+    // In-App Update Dialog
+    if (uiState.showUpdateDialog && availableUpdate != null) {
+        AlertDialog(
+            onDismissRequest = onDismissUpdateDialog,
+            title = {
+                Text("Pembaruan Tersedia • v${availableUpdate.versionName}")
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "Versi terpasang: v${BuildConfig.VERSION_NAME} (build ${BuildConfig.VERSION_CODE})
+" +
+                            "Versi baru: v${availableUpdate.versionName} (build ${availableUpdate.versionCode})",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = availableUpdate.changelog,
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    if (uiState.isDownloadingUpdate) {
+                        LinearProgressIndicator(
+                            progress = { uiState.updateDownloadProgress },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Text(
+                            text = "Mengunduh: ${(uiState.updateDownloadProgress * 100).toInt()}%",
+                            style = MaterialTheme.typography.labelMedium
+                        )
+                    }
+                    uiState.updateStatusMessage?.let { msg ->
+                        Text(
+                            text = msg,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = onConfirmDownloadUpdate,
+                    enabled = !uiState.isDownloadingUpdate
+                ) {
+                    Text(
+                        if (uiState.pendingInstallApk != null) {
+                            "Pasang Sekarang"
+                        } else {
+                            "Unduh & Update"
+                        }
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = onDismissUpdateDialog,
+                    enabled = !uiState.isDownloadingUpdate
+                ) {
+                    Text("Nanti")
+                }
+            }
+        )
     }
 
     if (uiState.showResetConfirmation) {

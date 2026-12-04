@@ -63,7 +63,12 @@ class MainActivity : ComponentActivity() {
                         },
                         onRequestResetConfirmation = viewModel::onRequestResetConfirmation,
                         onDismissResetConfirmation = viewModel::onDismissResetConfirmation,
-                        onConfirmResetSettings = viewModel::onConfirmResetSettings
+                        onConfirmResetSettings = viewModel::onConfirmResetSettings,
+                        onCheckForUpdate = { viewModel.checkForAppUpdate(silent = false) },
+                        onOpenUpdateDialog = viewModel::onOpenUpdateDialog,
+                        onDismissUpdateDialog = viewModel::onDismissUpdateDialog,
+                        onConfirmDownloadUpdate = viewModel::onStartDownloadAndInstallUpdate,
+                        onClearUpdateMessage = viewModel::onClearUpdateMessage
                     )
                 }
             }

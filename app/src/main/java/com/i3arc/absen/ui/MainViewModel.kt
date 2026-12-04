@@ -12,11 +12,15 @@ import com.i3arc.absen.domain.ServiceDestination
 import com.i3arc.absen.domain.WorkScheduleCalculator
 import com.i3arc.absen.domain.WorkScheduleSettings
 import com.i3arc.absen.notification.NotificationHelper
+import com.i3arc.absen.update.AppReleaseInfo
+import com.i3arc.absen.update.AppUpdateManager
+import com.i3arc.absen.update.UpdateCheckResult
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.io.File
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalTime
@@ -32,19 +36,29 @@ data class MainUiState(
     val canScheduleExactAlarms: Boolean = true,
     val alarmPrecision: AlarmSchedulePrecision = AlarmSchedulePrecision.EXACT,
     val activeWebDestination: ServiceDestination? = null,
-    val showResetConfirmation: Boolean = false
+    val showResetConfirmation: Boolean = false,
+    // Auto-update state
+    val isCheckingUpdate: Boolean = false,
+    val availableUpdate: AppReleaseInfo? = null,
+    val showUpdateDialog: Boolean = false,
+    val isDownloadingUpdate: Boolean = false,
+    val updateDownloadProgress: Float = 0f,
+    val updateStatusMessage: String? = null,
+    val pendingInstallApk: File? = null
 )
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val repository = SchedulePreferencesRepository(application.scheduleDataStore)
     private val scheduler = ReminderScheduler(application)
+    private val updateManager = AppUpdateManager(application)
 
     private val _uiState = MutableStateFlow(MainUiState())
     val uiState: StateFlow<MainUiState> = _uiState.asStateFlow()
 
     init {
         refreshPermissionsAndDate()
+        checkForAppUpdate(silent = true)
         viewModelScope.launch {
             repository.settingsFlow.collect { rawSettings ->
                 val now = ZonedDateTime.now(ZoneId.systemDefault())
@@ -101,6 +115,123 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 )
             }
         }
+    }
+
+    fun checkForAppUpdate(silent: Boolean = false) {
+        if (_uiState.value.isCheckingUpdate || _uiState.value.isDownloadingUpdate) return
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    isCheckingUpdate = true,
+                    updateStatusMessage = if (silent) null else "Mengecek pembaruan..."
+                )
+            }
+            when (val result = updateManager.checkForUpdate()) {
+                is UpdateCheckResult.UpdateAvailable -> {
+                    _uiState.update {
+                        it.copy(
+                            isCheckingUpdate = false,
+                            availableUpdate = result.release,
+                            showUpdateDialog = true,
+                            updateStatusMessage = null
+                        )
+                    }
+                }
+                is UpdateCheckResult.UpToDate -> {
+                    _uiState.update {
+                        it.copy(
+                            isCheckingUpdate = false,
+                            availableUpdate = null,
+                            updateStatusMessage = if (silent) null else "Aplikasi sudah versi terbaru."
+                        )
+                    }
+                }
+                is UpdateCheckResult.Error -> {
+                    _uiState.update {
+                        it.copy(
+                            isCheckingUpdate = false,
+                            updateStatusMessage = if (silent) null else result.message
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    fun onDismissUpdateDialog() {
+        if (!_uiState.value.isDownloadingUpdate) {
+            _uiState.update { it.copy(showUpdateDialog = false) }
+        }
+    }
+
+    fun onOpenUpdateDialog() {
+        if (_uiState.value.availableUpdate != null) {
+            _uiState.update { it.copy(showUpdateDialog = true) }
+        }
+    }
+
+    fun onStartDownloadAndInstallUpdate() {
+        val release = _uiState.value.availableUpdate ?: return
+        if (_uiState.value.isDownloadingUpdate) return
+
+        // If we already downloaded the APK and user just granted install permission, install right away
+        val cachedApk = _uiState.value.pendingInstallApk
+        if (cachedApk != null && cachedApk.exists()) {
+            triggerInstallWithPermissionCheck(cachedApk)
+            return
+        }
+
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    isDownloadingUpdate = true,
+                    updateDownloadProgress = 0f,
+                    updateStatusMessage = "Mengunduh pembaruan v${release.versionName}..."
+                )
+            }
+
+            val downloadResult = updateManager.downloadApk(release.apkUrl) { progress ->
+                _uiState.update { state -> state.copy(updateDownloadProgress = progress) }
+            }
+
+            downloadResult.fold(
+                onSuccess = { apkFile ->
+                    _uiState.update {
+                        it.copy(
+                            isDownloadingUpdate = false,
+                            pendingInstallApk = apkFile,
+                            updateStatusMessage = "Unduhan selesai. Memasang pembaruan..."
+                        )
+                    }
+                    triggerInstallWithPermissionCheck(apkFile)
+                },
+                onFailure = { error ->
+                    _uiState.update {
+                        it.copy(
+                            isDownloadingUpdate = false,
+                            updateStatusMessage = "Gagal mengunduh: ${error.localizedMessage ?: "Kesalahan jaringan"}"
+                        )
+                    }
+                }
+            )
+        }
+    }
+
+    private fun triggerInstallWithPermissionCheck(apkFile: File) {
+        if (!updateManager.canRequestPackageInstalls()) {
+            _uiState.update {
+                it.copy(
+                    updateStatusMessage = "Aktifkan izin 'Instal aplikasi tidak dikenal' untuk Absen dulu ah!, lalu tekan Pasang Sekarang."
+                )
+            }
+            updateManager.openUnknownAppSourcesSettings()
+            return
+        }
+        updateManager.promptInstallApk(apkFile)
+    }
+
+    fun onClearUpdateMessage() {
+        _uiState.update { it.copy(updateStatusMessage = null) }
     }
 
     fun onClockInChanged(newTime: LocalTime) {
