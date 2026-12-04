@@ -323,11 +323,7 @@ fun ServiceWebViewScreen(
             title = { Text("Tautan Diblokir") },
             text = {
                 Text(
-                    "${blocked.reason}
-
-URL: ${blocked.url}
-
-" +
+                    "${blocked.reason}\n\nURL: ${blocked.url}\n\n" +
                         "Aplikasi menjaga navigasi tetap di dalam WebView HTTPS."
                 )
             },

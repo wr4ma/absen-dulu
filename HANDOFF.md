@@ -135,3 +135,11 @@ Pada setiap perubahan:
   - Memperbarui `HANDOFF.md` sesuai prosedur handoff.
 - **Status build & test:**
   - Arsip `update.zip` siap diunggah ke root repository (`update.zip`); build APK dan unit test menunggu eksekusi workflow GitHub Actions.
+### 2026-12-05 — Perbaikan error kompilasi Kotlin (`SystemEventReceiver` & `ServiceWebViewScreen`)
+- **File yang diubah:**
+  - `app/src/main/java/com/i3arc/absen/alarm/SystemEventReceiver.kt`: mengganti konstanta `Intent.ACTION_TIME_SET` (tidak tersedia di Android SDK) menjadi `Intent.ACTION_TIME_CHANGED` (yang bernilai `"android.intent.action.TIME_SET"`).
+  - `app/src/main/java/com/i3arc/absen/ui/webview/ServiceWebViewScreen.kt`: memperbaiki karakter newline mentah di dalam string literal dialog blokir tautan (`\n\n`).
+  - `app/src/test/java/com/i3arc/absen/SchedulePersistenceAndAlarmTest.kt`: menyesuaikan konstanta `Intent.ACTION_TIME_CHANGED` pada unit test.
+  - `HANDOFF.md`: memperbarui catatan perubahan.
+- **Status build & test:**
+  - Ditemukan kegagalan kompilasi `:app:compileDebugKotlin` pada run GitHub Actions sebelumnya; perbaikan dikemas dalam overlay `update.zip` untuk verifikasi ulang `gradle assembleDebug --no-daemon`.

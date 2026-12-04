@@ -102,7 +102,7 @@ class SchedulePersistenceAndAlarmTest {
         val receiver = SystemEventReceiver()
         listOf(
             Intent.ACTION_BOOT_COMPLETED,
-            Intent.ACTION_TIME_SET,
+            Intent.ACTION_TIME_CHANGED,
             Intent.ACTION_TIMEZONE_CHANGED
         ).forEach { action ->
             receiver.onReceive(context, Intent(action))
