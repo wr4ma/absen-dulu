@@ -3,6 +3,8 @@
 ![Versi APK](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fwr4ma%2Fabsen-dulu%2Fmain%2Freleased%2Fversion.json&query=%24.versionName&label=versi%20APK&color=3DDC84&logo=android&logoColor=white)
 ![Last Commit](https://img.shields.io/github/last-commit/wr4ma/absen-dulu?label=last%20update&logo=github)
 ![Platform](https://img.shields.io/badge/platform-Android-3DDC84?logo=android&logoColor=white)
+![Bahasa](https://img.shields.io/github/languages/top/wr4ma/absen-dulu?logo=kotlin&logoColor=white)
+![Min SDK](https://img.shields.io/badge/min%20SDK-26%20(Android%208.0)-3DDC84?logo=android&logoColor=white)
 
 Aplikasi Android internal yang mengingatkan kamu untuk **clock-in**, **clock-out**, dan mengisi **resume harian**. Halaman **MyRobin**, **BPOID**, dan **Report** juga bisa dibuka langsung di dalam aplikasi.
 
@@ -25,4 +27,8 @@ Aplikasi Android internal yang mengingatkan kamu untuk **clock-in**, **clock-out
 
 ## ⬇️ Download
 
-[![Download APK](https://img.shields.io/badge/Download-APK%20Versi%20Terbaru-3DDC84?style=for-the-badge&logo=android&logoColor=white)](https://raw.githubusercontent.com/wr4ma/absen-dulu/main/released/app-debug.apk)
+<p align="center">
+  <a href="https://raw.githubusercontent.com/wr4ma/absen-dulu/main/released/app-debug.apk">
+    <img src="https://img.shields.io/badge/Download-Apk%20Versi%20Terbaru-3DDC84?style=for-the-badge&logo=android&logoColor=white" alt="Download Apk Versi Terbaru" width="360">
+  </a>
+</p>
