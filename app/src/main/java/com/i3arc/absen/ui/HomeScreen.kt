@@ -88,6 +88,7 @@ fun HomeScreen(
 ) {
     val context = LocalContext.current
     val settings = uiState.settings
+    val availableUpdate = uiState.availableUpdate
     val isResumeDoneToday = settings.isResumeCompletedFor(uiState.today)
     val duration = WorkScheduleCalculator.shiftDuration(settings)
     val durationHours = duration.toHours()
@@ -148,7 +149,6 @@ fun HomeScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             // Available Update Banner (if user dismissed dialog or update is ready)
-            val availableUpdate = uiState.availableUpdate
             if (availableUpdate != null) {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
