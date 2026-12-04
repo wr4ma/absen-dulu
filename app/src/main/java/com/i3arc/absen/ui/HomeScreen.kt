@@ -1,5 +1,6 @@
 package com.i3arc.absen.ui
 
+import android.annotation.SuppressLint
 import android.app.TimePickerDialog
 import android.content.Intent
 import android.net.Uri
@@ -21,11 +22,14 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccessTime
+import androidx.compose.material.icons.filled.BatteryChargingFull
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.OpenInBrowser
 import androidx.compose.material.icons.filled.RestartAlt
+import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Warning
@@ -69,6 +73,7 @@ private val indonesianLocale: Locale = Locale.forLanguageTag("id-ID")
 private val dateFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("EEEE, dd MMMM yyyy", indonesianLocale)
 private val timeFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
 
+@SuppressLint("BatteryLife")
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun HomeScreen(
@@ -81,6 +86,8 @@ fun HomeScreen(
     onOpenWebDestination: (ServiceDestination) -> Unit,
     onRequestNotificationPermission: () -> Unit,
     onRequestLocationPermission: () -> Unit = {},
+    onOpenPermissionsDialog: () -> Unit = {},
+    onDismissPermissionsDialog: () -> Unit = {},
     onOpenSettings: () -> Unit = {},
     onDismissSettings: () -> Unit = {},
     onThemeModeSelected: (ThemeMode) -> Unit = {},
@@ -101,6 +108,33 @@ fun HomeScreen(
     val duration = WorkScheduleCalculator.shiftDuration(settings)
     val durationHours = duration.toHours()
     val durationMinutes = duration.toMinutes() % 60
+
+    val openExactAlarmSettings = {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val intent = Intent(
+                Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+                Uri.parse("package:${context.packageName}")
+            )
+            runCatching { context.startActivity(intent) }
+        }
+    }
+
+    val openBatteryOptimizationSettings = {
+        val directIntent = Intent(
+            Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+            Uri.parse("package:${context.packageName}")
+        )
+        val fallbackIntent = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+        runCatching { context.startActivity(directIntent) }
+            .onFailure { runCatching { context.startActivity(fallbackIntent) } }
+    }
+
+    val missingPermissionsCount = listOf(
+        !uiState.hasNotificationPermission,
+        !uiState.hasLocationPermission,
+        !uiState.canScheduleExactAlarms,
+        !uiState.isIgnoringBatteryOptimizations
+    ).count { it }
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -228,69 +262,64 @@ fun HomeScreen(
                 }
             }
 
-            // Permission Status Banner
-            PermissionStatusCard(
-                hasNotificationPermission = uiState.hasNotificationPermission,
-                canScheduleExactAlarms = uiState.canScheduleExactAlarms,
-                hasLocationPermission = uiState.hasLocationPermission,
-                onRequestNotificationPermission = onRequestNotificationPermission,
-                onRequestLocationPermission = onRequestLocationPermission,
-                onOpenExactAlarmSettings = {
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                        val intent = Intent(
-                            Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
-                            Uri.parse("package:${context.packageName}")
-                        )
-                        context.startActivity(intent)
-                    }
-                }
-            )
-
-            // 1. Layanan Absensi & Report (WebView)
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+            // 1. [Izin] — Tampil hanya jika masih ada izin yang belum diberikan; otomatis hilang jika semua izin aktif
+            if (!uiState.allPermissionsGranted) {
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("permission_section"),
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.errorContainer
+                    )
                 ) {
-                    Text(
-                        text = "Layanan Absensi & Report",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Text(
-                        text = "Semua layanan dibuka langsung di dalam aplikasi agar sesi login dan akses lokasi tetap aktif.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-
-                    ServiceDestination.attendanceDestinations.forEach { destination ->
-                        Button(
-                            onClick = { onOpenWebDestination(destination) },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .defaultMinSize(minHeight = 52.dp)
-                                .testTag("service_button_${destination.id}")
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Icon(
-                                imageVector = Icons.Default.OpenInBrowser,
-                                contentDescription = null
+                                imageVector = Icons.Default.Warning,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onErrorContainer
                             )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Izin Aplikasi ($missingPermissionsCount Belum Aktif)",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onErrorContainer
+                                )
+                                Text(
+                                    text = "Aktifkan lokasi, notifikasi, alarm tepat waktu, dan pengecualian baterai agar pengingat serta absensi berjalan lancar.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onErrorContainer
+                                )
+                            }
+                        }
+
+                        Button(
+                            onClick = onOpenPermissionsDialog,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("open_permissions_popup_button")
+                        ) {
+                            Icon(Icons.Default.Security, contentDescription = null)
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = destination.title,
-                                style = MaterialTheme.typography.labelLarge
-                            )
+                            Text("Atur Semua Izin Aplikasi")
                         }
                     }
                 }
             }
 
-            // 2. Pengaturan Jam Kerja
+            // 2. [Absen] — Fokus pada pengaturan Clock-in & Clock-out serta tombol Absen MyRobin & BPOID
             Card(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("absen_section"),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
             ) {
                 Column(
@@ -298,7 +327,7 @@ fun HomeScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Text(
-                        text = "Pengaturan Jam Kerja",
+                        text = "Absen",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold
                     )
@@ -457,20 +486,45 @@ fun HomeScreen(
                             )
                         }
                     }
+
+                    HorizontalDivider()
+
+                    // Tombol Absen MyRobin & BPOID di bagian bawah section Absen
+                    listOf(ServiceDestination.MY_ROBIN, ServiceDestination.BPOID).forEach { destination ->
+                        Button(
+                            onClick = { onOpenWebDestination(destination) },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 52.dp)
+                                .testTag("service_button_${destination.id}")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.OpenInBrowser,
+                                contentDescription = null
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = destination.title,
+                                style = MaterialTheme.typography.labelLarge
+                            )
+                        }
+                    }
                 }
             }
 
-            // 3. Resume Harian
+            // 3. [Report Resume] — Fokus pada pengecekan resume harian + tombol Report untuk mengisi resume
             Card(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("report_resume_section"),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
             ) {
                 Column(
                     modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Text(
-                        text = "Resume Harian",
+                        text = "Report Resume",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold
                     )
@@ -520,9 +574,94 @@ fun HomeScreen(
                             color = MaterialTheme.colorScheme.primary
                         )
                     }
+
+                    Button(
+                        onClick = { onOpenWebDestination(ServiceDestination.REPORT) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 52.dp)
+                            .testTag("service_button_${ServiceDestination.REPORT.id}")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Description,
+                            contentDescription = null
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "Isi Report Resume",
+                            style = MaterialTheme.typography.labelLarge
+                        )
+                    }
                 }
             }
         }
+    }
+
+    // Popup Perizinan Aplikasi (Lokasi, Notifikasi, Alarm Tepat Waktu, Pengecualian Baterai)
+    if (uiState.showPermissionsDialog && !uiState.allPermissionsGranted) {
+        AlertDialog(
+            onDismissRequest = onDismissPermissionsDialog,
+            title = { Text("Perizinan Aplikasi") },
+            text = {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Text(
+                        text = "Berikan semua izin berikut agar notifikasi tepat waktu dan akses lokasi absensi tidak terhambat sistem:",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+
+                    PermissionActionItem(
+                        icon = Icons.Default.LocationOn,
+                        title = "Izin Lokasi GPS",
+                        description = "Wajib untuk validasi koordinat saat absen MyRobin & BPOID.",
+                        granted = uiState.hasLocationPermission,
+                        actionLabel = "Izinkan Lokasi",
+                        onAction = onRequestLocationPermission
+                    )
+
+                    HorizontalDivider()
+
+                    PermissionActionItem(
+                        icon = Icons.Default.NotificationsActive,
+                        title = "Izin Notifikasi",
+                        description = "Menampilkan pengingat clock-in dan pengisian resume.",
+                        granted = uiState.hasNotificationPermission,
+                        actionLabel = "Izinkan Notifikasi",
+                        onAction = onRequestNotificationPermission
+                    )
+
+                    HorizontalDivider()
+
+                    PermissionActionItem(
+                        icon = Icons.Default.AccessTime,
+                        title = "Alarm Tepat Waktu",
+                        description = "Menjaga alarm berbunyi tepat di menit yang dijadwalkan.",
+                        granted = uiState.canScheduleExactAlarms,
+                        actionLabel = "Izinkan Alarm",
+                        onAction = openExactAlarmSettings
+                    )
+
+                    HorizontalDivider()
+
+                    PermissionActionItem(
+                        icon = Icons.Default.BatteryChargingFull,
+                        title = "Pengecualian Baterai",
+                        description = "Mencegah sistem mematikan alarm pengingat saat layar mati.",
+                        granted = uiState.isIgnoringBatteryOptimizations,
+                        actionLabel = "Bebaskan Baterai",
+                        onAction = openBatteryOptimizationSettings
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = onDismissPermissionsDialog) {
+                    Text("Tutup")
+                }
+            }
+        )
     }
 
     // Settings Dialog (Tema Tampilan + Pembaruan Aplikasi + Reset Pengaturan)
@@ -719,102 +858,45 @@ fun HomeScreen(
 }
 
 @Composable
-private fun PermissionStatusCard(
-    hasNotificationPermission: Boolean,
-    canScheduleExactAlarms: Boolean,
-    hasLocationPermission: Boolean,
-    onRequestNotificationPermission: () -> Unit,
-    onRequestLocationPermission: () -> Unit,
-    onOpenExactAlarmSettings: () -> Unit
+private fun PermissionActionItem(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    title: String,
+    description: String,
+    granted: Boolean,
+    actionLabel: String,
+    onAction: () -> Unit
 ) {
-    val allGranted = hasNotificationPermission && canScheduleExactAlarms && hasLocationPermission
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(
-            containerColor = if (allGranted) {
-                MaterialTheme.colorScheme.secondaryContainer
-            } else {
-                MaterialTheme.colorScheme.errorContainer
-            }
-        )
-    ) {
-        Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Icon(
-                    imageVector = if (allGranted) Icons.Default.CheckCircle else Icons.Default.Warning,
-                    contentDescription = null,
-                    tint = if (allGranted) {
-                        MaterialTheme.colorScheme.onSecondaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.onErrorContainer
-                    }
-                )
+            Icon(
+                imageVector = if (granted) Icons.Default.CheckCircle else icon,
+                contentDescription = null,
+                tint = if (granted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
+            )
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = if (allGranted) {
-                        "Izin Notifikasi, Alarm & Lokasi GPS Aktif"
-                    } else {
-                        "Perlu Perhatian Izin Aplikasi"
-                    },
+                    text = if (granted) "$title (Aktif)" else title,
                     style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = if (allGranted) {
-                        MaterialTheme.colorScheme.onSecondaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.onErrorContainer
-                    }
+                    fontWeight = FontWeight.SemiBold
+                )
+                Text(
+                    text = description,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-
-            if (!hasNotificationPermission) {
-                Text(
-                    text = "• Izin notifikasi belum aktif: pengingat clock-in dan resume tidak dapat muncul.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onErrorContainer
-                )
-                Button(
-                    onClick = onRequestNotificationPermission,
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp)
-                ) {
-                    Icon(Icons.Default.NotificationsActive, contentDescription = null)
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Izinkan Notifikasi")
-                }
-            }
-
-            if (!canScheduleExactAlarms) {
-                Text(
-                    text = "• Izin Alarm Tepat Waktu belum aktif: Android akan memakai alarm hemat daya (inexact) yang bisa tertunda beberapa menit.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onErrorContainer
-                )
-                OutlinedButton(
-                    onClick = onOpenExactAlarmSettings,
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp)
-                ) {
-                    Text("Buka Pengaturan Alarm")
-                }
-            }
-
-            if (!hasLocationPermission) {
-                Text(
-                    text = "• Izin Lokasi GPS belum aktif: diperlukan oleh halaman Absen MyRobin, BPOID, dan Report.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onErrorContainer
-                )
-                Button(
-                    onClick = onRequestLocationPermission,
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp)
-                ) {
-                    Icon(Icons.Default.LocationOn, contentDescription = null)
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Izinkan Lokasi GPS")
-                }
+        }
+        if (!granted) {
+            Button(
+                onClick = onAction,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 48.dp)
+            ) {
+                Text(actionLabel)
             }
         }
     }

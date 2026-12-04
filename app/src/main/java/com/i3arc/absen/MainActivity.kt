@@ -83,6 +83,8 @@ class MainActivity : ComponentActivity() {
                                 )
                             )
                         },
+                        onOpenPermissionsDialog = viewModel::onOpenPermissionsDialog,
+                        onDismissPermissionsDialog = viewModel::onDismissPermissionsDialog,
                         onOpenSettings = viewModel::onOpenSettings,
                         onDismissSettings = viewModel::onDismissSettings,
                         onThemeModeSelected = viewModel::onThemeModeSelected,

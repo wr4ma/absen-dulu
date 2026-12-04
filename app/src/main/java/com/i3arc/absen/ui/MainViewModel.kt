@@ -1,6 +1,8 @@
 package com.i3arc.absen.ui
 
 import android.app.Application
+import android.content.Context
+import android.os.PowerManager
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.i3arc.absen.alarm.AlarmSchedulePrecision
@@ -37,6 +39,8 @@ data class MainUiState(
     val hasNotificationPermission: Boolean = true,
     val hasLocationPermission: Boolean = true,
     val canScheduleExactAlarms: Boolean = true,
+    val isIgnoringBatteryOptimizations: Boolean = true,
+    val showPermissionsDialog: Boolean = false,
     val alarmPrecision: AlarmSchedulePrecision = AlarmSchedulePrecision.EXACT,
     val activeWebDestination: ServiceDestination? = null,
     val showSettingsDialog: Boolean = false,
@@ -49,7 +53,13 @@ data class MainUiState(
     val updateDownloadProgress: Float = 0f,
     val updateStatusMessage: String? = null,
     val pendingInstallApk: File? = null
-)
+) {
+    val allPermissionsGranted: Boolean
+        get() = hasNotificationPermission &&
+            hasLocationPermission &&
+            canScheduleExactAlarms &&
+            isIgnoringBatteryOptimizations
+}
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -78,6 +88,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 val precision = scheduler.syncAllReminders(normalized)
                 val nextClockIn = WorkScheduleCalculator.nextClockInReminder(now, normalized)
                 val resumeSlots = WorkScheduleCalculator.upcomingResumeSlotsForDate(today, now, normalized)
+                val appContext = getApplication<Application>()
+                val hasNotif = NotificationHelper.hasNotificationPermission(appContext)
+                val hasLoc = hasLocationPermission(appContext)
+                val canExact = scheduler.canScheduleExactAlarms()
+                val ignoringBattery = checkIgnoringBatteryOptimizations(appContext)
+                val allGranted = hasNotif && hasLoc && canExact && ignoringBattery
 
                 _uiState.update { state ->
                     state.copy(
@@ -86,13 +102,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         nextClockInReminder = nextClockIn,
                         upcomingResumeSlots = resumeSlots,
                         alarmPrecision = precision,
-                        canScheduleExactAlarms = scheduler.canScheduleExactAlarms(),
-                        hasNotificationPermission = NotificationHelper.hasNotificationPermission(getApplication()),
-                        hasLocationPermission = hasLocationPermission(getApplication())
+                        canScheduleExactAlarms = canExact,
+                        hasNotificationPermission = hasNotif,
+                        hasLocationPermission = hasLoc,
+                        isIgnoringBatteryOptimizations = ignoringBattery,
+                        showPermissionsDialog = if (allGranted) false else state.showPermissionsDialog
                     )
                 }
             }
         }
+    }
+
+    private fun checkIgnoringBatteryOptimizations(context: Context): Boolean {
+        return runCatching {
+            val pm = context.getSystemService(Context.POWER_SERVICE) as PowerManager
+            pm.isIgnoringBatteryOptimizations(context.packageName)
+        }.getOrDefault(true)
     }
 
     fun refreshPermissionsAndDate() {
@@ -102,6 +127,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val hasNotif = NotificationHelper.hasNotificationPermission(context)
         val hasLoc = hasLocationPermission(context)
         val canExact = scheduler.canScheduleExactAlarms()
+        val ignoringBattery = checkIgnoringBatteryOptimizations(context)
+        val allGranted = hasNotif && hasLoc && canExact && ignoringBattery
 
         viewModelScope.launch {
             val normalized = repository.normalizeResumeDateIfNeeded(today)
@@ -118,10 +145,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     hasNotificationPermission = hasNotif,
                     hasLocationPermission = hasLoc,
                     canScheduleExactAlarms = canExact,
+                    isIgnoringBatteryOptimizations = ignoringBattery,
+                    showPermissionsDialog = if (allGranted) false else state.showPermissionsDialog,
                     alarmPrecision = precision
                 )
             }
         }
+    }
+
+    fun onOpenPermissionsDialog() {
+        _uiState.update { it.copy(showPermissionsDialog = true) }
+    }
+
+    fun onDismissPermissionsDialog() {
+        _uiState.update { it.copy(showPermissionsDialog = false) }
     }
 
     fun onOpenSettings() {
