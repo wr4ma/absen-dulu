@@ -681,7 +681,7 @@ fun HomeScreen(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        text = "Halaman "${pendingGoogleDest.title}" berjalan di Google Apps Script dan membutuhkan akun Google yang sudah login di WebView aplikasi.",
+                        text = "Halaman \"${pendingGoogleDest.title}\" berjalan di Google Apps Script dan membutuhkan akun Google yang sudah login di WebView aplikasi.",
                         style = MaterialTheme.typography.bodyMedium
                     )
                     Text(
