@@ -43,24 +43,40 @@ jobs:
         with:
           gradle-version: 8.9
 
+      - name: Hitung versi otomatis
+        id: ver
+        run: |
+          VC=$((10 + ${{ github.run_number }}))
+          VN="1.0.${{ github.run_number }}"
+          echo "code=$VC" >> "$GITHUB_OUTPUT"
+          echo "name=$VN" >> "$GITHUB_OUTPUT"
+
       - name: Run Unit Tests (Opsional)
         if: ${{ github.event.inputs.run_tests == 'true' }}
         run: gradle testDebugUnitTest --no-daemon
 
       - name: Build Debug APK
-        run: gradle assembleDebug --no-daemon
+        run: gradle assembleDebug -PappVersionCode=${{ steps.ver.outputs.code }} -PappVersionName=${{ steps.ver.outputs.name }} --no-daemon
 
-      - name: Simpan APK ke folder released/
+      - name: Simpan APK dan version.json ke folder released/
         run: |
           mkdir -p released
-          cp -f app/build/outputs/apk/debug/*.apk released/
+          cp -f app/build/outputs/apk/debug/*.apk released/app-debug.apk
+          cat <<EOF > released/version.json
+          {
+            "versionCode": ${{ steps.ver.outputs.code }},
+            "versionName": "${{ steps.ver.outputs.name }}",
+            "apkUrl": "https://raw.githubusercontent.com/${{ github.repository }}/main/released/app-debug.apk",
+            "changelog": "Pembaruan otomatis build #${{ github.run_number }}."
+          }
+          EOF
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add released/
-          git commit -m "chore: simpan debug APK ke released/" || true
+          git commit -m "chore: rilis APK v${{ steps.ver.outputs.name }} (build ${{ steps.ver.outputs.code }})" || true
           git push
 
       - uses: actions/upload-artifact@v4
         with:
           name: absen-dulu-ah-debug-apk
-          path: released/*.apk
+          path: released/app-debug.apk
