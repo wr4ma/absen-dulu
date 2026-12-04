@@ -1,7 +1,7 @@
 # Absen dulu ah! 🔔
 
 ![Versi APK](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fwr4ma%2Fabsen-dulu%2Fmain%2Freleased%2Fversion.json&query=%24.versionName&label=versi%20APK&color=3DDC84&logo=android&logoColor=white)
-![Last Commit](https://img.shields.io/github/last-commit/wr4ma/absen-dulu?label=update%20terakhir&logo=github)
+![Last Commit](https://img.shields.io/github/last-commit/wr4ma/absen-dulu?label=last%20update&logo=github)
 ![Platform](https://img.shields.io/badge/platform-Android-3DDC84?logo=android&logoColor=white)
 
 Aplikasi Android internal yang mengingatkan kamu untuk **clock-in**, **clock-out**, dan mengisi **resume harian**. Halaman **MyRobin**, **BPOID**, dan **Report** juga bisa dibuka langsung di dalam aplikasi.
