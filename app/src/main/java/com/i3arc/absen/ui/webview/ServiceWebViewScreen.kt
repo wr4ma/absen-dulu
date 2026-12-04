@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
@@ -69,6 +70,7 @@ import com.i3arc.absen.domain.ServiceDestination
 fun ServiceWebViewScreen(
     destination: ServiceDestination,
     onClose: () -> Unit,
+    onGoogleLoginDetected: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -145,7 +147,11 @@ fun ServiceWebViewScreen(
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = "Sesi login disimpan otomatis via cookie situs",
+                            text = if (destination == ServiceDestination.GOOGLE_LOGIN) {
+                                "Login akun Google lalu tekan Selesai"
+                            } else {
+                                "Sesi login disimpan otomatis via cookie situs"
+                            },
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
@@ -172,6 +178,21 @@ fun ServiceWebViewScreen(
                     }
                 },
                 actions = {
+                    if (destination == ServiceDestination.GOOGLE_LOGIN) {
+                        TextButton(
+                            onClick = {
+                                flushWebViewCookies()
+                                onGoogleLoginDetected()
+                                onClose()
+                            }
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Check,
+                                contentDescription = "Selesai login Google"
+                            )
+                            Text("Selesai")
+                        }
+                    }
                     IconButton(
                         onClick = {
                             errorMessage = null
@@ -239,7 +260,6 @@ fun ServiceWebViewScreen(
                         .testTag("service_webview"),
                     factory = { ctx ->
                         WebView(ctx).apply {
-                            // Wajib MATCH_PARENT agar iframe Google Apps Script tidak terpotong tinggi WRAP_CONTENT
                             layoutParams = ViewGroup.LayoutParams(
                                 ViewGroup.LayoutParams.MATCH_PARENT,
                                 ViewGroup.LayoutParams.MATCH_PARENT
@@ -276,8 +296,12 @@ fun ServiceWebViewScreen(
                                 override fun onPageFinished(view: WebView?, url: String?) {
                                     isLoading = false
                                     canGoBack = view?.canGoBack() ?: false
-                                    // Simpan cookie sesi ke penyimpanan permanen segera setelah halaman/login selesai dimuat
                                     flushWebViewCookies()
+                                    if (GoogleSessionHelper.hasActiveGoogleCookie() ||
+                                        GoogleSessionHelper.isGoogleSignedInLandingUrl(url)
+                                    ) {
+                                        onGoogleLoginDetected()
+                                    }
                                 }
 
                                 override fun onReceivedError(

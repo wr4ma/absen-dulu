@@ -8,9 +8,11 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.i3arc.absen.domain.ThemeMode
 import com.i3arc.absen.ui.HomeScreen
 import com.i3arc.absen.ui.MainViewModel
 import com.i3arc.absen.ui.theme.AbsenDuluAhTheme
@@ -24,9 +26,15 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
 
         setContent {
-            AbsenDuluAhTheme {
-                val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+            val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+            val systemDark = isSystemInDarkTheme()
+            val useDarkTheme = when (uiState.settings.themeMode) {
+                ThemeMode.SYSTEM -> systemDark
+                ThemeMode.LIGHT -> false
+                ThemeMode.DARK -> true
+            }
 
+            AbsenDuluAhTheme(darkTheme = useDarkTheme) {
                 val notificationPermissionLauncher = rememberLauncherForActivityResult(
                     contract = ActivityResultContracts.RequestPermission()
                 ) {
@@ -45,7 +53,8 @@ class MainActivity : ComponentActivity() {
                 if (activeDestination != null) {
                     ServiceWebViewScreen(
                         destination = activeDestination,
-                        onClose = viewModel::onCloseWebDestination
+                        onClose = viewModel::onCloseWebDestination,
+                        onGoogleLoginDetected = viewModel::onGoogleLoginDetected
                     )
                 } else {
                     HomeScreen(
@@ -61,9 +70,15 @@ class MainActivity : ComponentActivity() {
                                 notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                             }
                         },
+                        onOpenSettings = viewModel::onOpenSettings,
+                        onDismissSettings = viewModel::onDismissSettings,
+                        onThemeModeSelected = viewModel::onThemeModeSelected,
                         onRequestResetConfirmation = viewModel::onRequestResetConfirmation,
                         onDismissResetConfirmation = viewModel::onDismissResetConfirmation,
                         onConfirmResetSettings = viewModel::onConfirmResetSettings,
+                        onStartGoogleLogin = viewModel::onStartGoogleLogin,
+                        onConfirmAlreadyLoggedIn = viewModel::onConfirmAlreadyLoggedInAndProceed,
+                        onDismissGoogleLoginPrompt = viewModel::onDismissGoogleLoginPrompt,
                         onCheckForUpdate = { viewModel.checkForAppUpdate(silent = false) },
                         onOpenUpdateDialog = viewModel::onOpenUpdateDialog,
                         onDismissUpdateDialog = viewModel::onDismissUpdateDialog,

@@ -9,9 +9,11 @@ import com.i3arc.absen.data.SchedulePreferencesRepository
 import com.i3arc.absen.data.scheduleDataStore
 import com.i3arc.absen.domain.ScheduledResumeSlot
 import com.i3arc.absen.domain.ServiceDestination
+import com.i3arc.absen.domain.ThemeMode
 import com.i3arc.absen.domain.WorkScheduleCalculator
 import com.i3arc.absen.domain.WorkScheduleSettings
 import com.i3arc.absen.notification.NotificationHelper
+import com.i3arc.absen.ui.webview.GoogleSessionHelper
 import com.i3arc.absen.update.AppReleaseInfo
 import com.i3arc.absen.update.AppUpdateManager
 import com.i3arc.absen.update.UpdateCheckResult
@@ -36,7 +38,12 @@ data class MainUiState(
     val canScheduleExactAlarms: Boolean = true,
     val alarmPrecision: AlarmSchedulePrecision = AlarmSchedulePrecision.EXACT,
     val activeWebDestination: ServiceDestination? = null,
+    val showSettingsDialog: Boolean = false,
     val showResetConfirmation: Boolean = false,
+    // Google login verification state
+    val isGoogleLoggedIn: Boolean = false,
+    val pendingGoogleLoginDestination: ServiceDestination? = null,
+    val destinationAfterGoogleLogin: ServiceDestination? = null,
     // Auto-update state
     val isCheckingUpdate: Boolean = false,
     val availableUpdate: AppReleaseInfo? = null,
@@ -74,6 +81,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 val precision = scheduler.syncAllReminders(normalized)
                 val nextClockIn = WorkScheduleCalculator.nextClockInReminder(now, normalized)
                 val resumeSlots = WorkScheduleCalculator.upcomingResumeSlotsForDate(today, now, normalized)
+                val hasGoogleSession = normalized.googleLoginConfirmed || GoogleSessionHelper.hasActiveGoogleCookie()
 
                 _uiState.update { state ->
                     state.copy(
@@ -83,7 +91,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         upcomingResumeSlots = resumeSlots,
                         alarmPrecision = precision,
                         canScheduleExactAlarms = scheduler.canScheduleExactAlarms(),
-                        hasNotificationPermission = NotificationHelper.hasNotificationPermission(getApplication())
+                        hasNotificationPermission = NotificationHelper.hasNotificationPermission(getApplication()),
+                        isGoogleLoggedIn = hasGoogleSession
                     )
                 }
             }
@@ -102,6 +111,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val precision = scheduler.syncAllReminders(normalized)
             val nextClockIn = WorkScheduleCalculator.nextClockInReminder(now, normalized)
             val resumeSlots = WorkScheduleCalculator.upcomingResumeSlotsForDate(today, now, normalized)
+            val hasGoogleSession = normalized.googleLoginConfirmed || GoogleSessionHelper.hasActiveGoogleCookie()
 
             _uiState.update { state ->
                 state.copy(
@@ -111,9 +121,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     upcomingResumeSlots = resumeSlots,
                     hasNotificationPermission = hasNotif,
                     canScheduleExactAlarms = canExact,
-                    alarmPrecision = precision
+                    alarmPrecision = precision,
+                    isGoogleLoggedIn = hasGoogleSession
                 )
             }
+        }
+    }
+
+    fun onOpenSettings() {
+        _uiState.update { it.copy(showSettingsDialog = true) }
+    }
+
+    fun onDismissSettings() {
+        _uiState.update { it.copy(showSettingsDialog = false) }
+    }
+
+    fun onThemeModeSelected(mode: ThemeMode) {
+        viewModelScope.launch {
+            repository.updateThemeMode(mode)
         }
     }
 
@@ -174,7 +199,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val release = _uiState.value.availableUpdate ?: return
         if (_uiState.value.isDownloadingUpdate) return
 
-        // If we already downloaded the APK and user just granted install permission, install right away
         val cachedApk = _uiState.value.pendingInstallApk
         if (cachedApk != null && cachedApk.exists()) {
             triggerInstallWithPermissionCheck(cachedApk)
@@ -271,15 +295,101 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun onOpenWebDestination(destination: ServiceDestination) {
-        _uiState.update { it.copy(activeWebDestination = destination) }
+        if (destination.requiresGoogleLogin) {
+            val cookieActive = GoogleSessionHelper.hasActiveGoogleCookie()
+            val loggedIn = cookieActive || _uiState.value.settings.googleLoginConfirmed
+            if (!loggedIn) {
+                _uiState.update {
+                    it.copy(
+                        pendingGoogleLoginDestination = destination,
+                        isGoogleLoggedIn = false
+                    )
+                }
+                return
+            }
+        }
+        _uiState.update {
+            it.copy(
+                activeWebDestination = destination,
+                showSettingsDialog = false
+            )
+        }
+    }
+
+    fun onStartGoogleLogin(followUpDestination: ServiceDestination? = null) {
+        _uiState.update {
+            it.copy(
+                pendingGoogleLoginDestination = null,
+                destinationAfterGoogleLogin = followUpDestination,
+                showSettingsDialog = false,
+                activeWebDestination = ServiceDestination.GOOGLE_LOGIN
+            )
+        }
+    }
+
+    fun onConfirmAlreadyLoggedInAndProceed() {
+        val target = _uiState.value.pendingGoogleLoginDestination ?: return
+        viewModelScope.launch {
+            repository.setGoogleLoginConfirmed(true)
+        }
+        _uiState.update {
+            it.copy(
+                isGoogleLoggedIn = true,
+                pendingGoogleLoginDestination = null,
+                activeWebDestination = target
+            )
+        }
+    }
+
+    fun onDismissGoogleLoginPrompt() {
+        _uiState.update { it.copy(pendingGoogleLoginDestination = null) }
+    }
+
+    fun onGoogleLoginDetected() {
+        viewModelScope.launch {
+            repository.setGoogleLoginConfirmed(true)
+        }
+        _uiState.update { it.copy(isGoogleLoggedIn = true) }
     }
 
     fun onCloseWebDestination() {
-        _uiState.update { it.copy(activeWebDestination = null) }
+        val current = _uiState.value.activeWebDestination
+        val followUp = _uiState.value.destinationAfterGoogleLogin
+        val cookieNowActive = GoogleSessionHelper.hasActiveGoogleCookie()
+        if (cookieNowActive) {
+            viewModelScope.launch {
+                repository.setGoogleLoginConfirmed(true)
+            }
+        }
+
+        if (current == ServiceDestination.GOOGLE_LOGIN && followUp != null &&
+            (cookieNowActive || _uiState.value.isGoogleLoggedIn)
+        ) {
+            _uiState.update {
+                it.copy(
+                    isGoogleLoggedIn = true,
+                    destinationAfterGoogleLogin = null,
+                    activeWebDestination = followUp
+                )
+            }
+        } else {
+            _uiState.update {
+                it.copy(
+                    isGoogleLoggedIn = cookieNowActive || it.isGoogleLoggedIn,
+                    destinationAfterGoogleLogin = null,
+                    activeWebDestination = null
+                )
+            }
+        }
     }
 
     fun onRequestResetConfirmation() {
-        _uiState.update { it.copy(showResetConfirmation = true) }
+        _uiState.update {
+            it.copy(
+                showSettingsDialog = false,
+                showResetConfirmation = true
+            )
+        }
     }
 
     fun onDismissResetConfirmation() {
@@ -289,7 +399,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun onConfirmResetSettings() {
         viewModelScope.launch {
             repository.resetAllSettings()
-            _uiState.update { it.copy(showResetConfirmation = false) }
+            _uiState.update {
+                it.copy(
+                    showResetConfirmation = false,
+                    isGoogleLoggedIn = GoogleSessionHelper.hasActiveGoogleCookie()
+                )
+            }
         }
     }
 }

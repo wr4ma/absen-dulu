@@ -5,6 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -14,17 +15,18 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccessTime
+import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.OpenInBrowser
 import androidx.compose.material.icons.filled.RestartAlt
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
@@ -39,6 +41,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -55,6 +58,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.i3arc.absen.BuildConfig
 import com.i3arc.absen.domain.ServiceDestination
+import com.i3arc.absen.domain.ThemeMode
 import com.i3arc.absen.domain.WorkScheduleCalculator
 import java.time.DayOfWeek
 import java.time.LocalTime
@@ -76,9 +80,15 @@ fun HomeScreen(
     onResumeCompletedChanged: (Boolean) -> Unit,
     onOpenWebDestination: (ServiceDestination) -> Unit,
     onRequestNotificationPermission: () -> Unit,
+    onOpenSettings: () -> Unit = {},
+    onDismissSettings: () -> Unit = {},
+    onThemeModeSelected: (ThemeMode) -> Unit = {},
     onRequestResetConfirmation: () -> Unit,
     onDismissResetConfirmation: () -> Unit,
     onConfirmResetSettings: () -> Unit,
+    onStartGoogleLogin: (ServiceDestination?) -> Unit = {},
+    onConfirmAlreadyLoggedIn: () -> Unit = {},
+    onDismissGoogleLoginPrompt: () -> Unit = {},
     onCheckForUpdate: () -> Unit = {},
     onOpenUpdateDialog: () -> Unit = {},
     onDismissUpdateDialog: () -> Unit = {},
@@ -126,15 +136,17 @@ fun HomeScreen(
                         Text(if (uiState.isCheckingUpdate) "Cek..." else "Update")
                     }
                     TextButton(
-                        onClick = onRequestResetConfirmation,
-                        modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        onClick = onOpenSettings,
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("settings_button")
                     ) {
                         Icon(
-                            imageVector = Icons.Default.RestartAlt,
-                            contentDescription = "Reset pengaturan"
+                            imageVector = Icons.Default.Settings,
+                            contentDescription = "Pengaturan aplikasi"
                         )
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("Reset")
+                        Text("Settings")
                     }
                 }
             )
@@ -148,7 +160,7 @@ fun HomeScreen(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // Available Update Banner (if user dismissed dialog or update is ready)
+            // Available Update Banner
             if (availableUpdate != null) {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
@@ -246,11 +258,70 @@ fun HomeScreen(
                         fontWeight = FontWeight.SemiBold
                     )
                     Text(
-                        text = "Dibuka langsung di dalam aplikasi. Aplikasi ini pengingat dan launcher halaman web, bukan pengirim absen otomatis.",
+                        text = "Dibuka langsung di dalam aplikasi. Link BPOID & Report memakai Google Apps Script dan memeriksa login akun Google terlebih dahulu.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    ServiceDestination.entries.forEach { destination ->
+
+                    // Google account session status row
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceVariant
+                        )
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.AccountCircle,
+                                    contentDescription = null,
+                                    tint = if (uiState.isGoogleLoggedIn) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    }
+                                )
+                                Column {
+                                    Text(
+                                        text = if (uiState.isGoogleLoggedIn) {
+                                            "Sesi Akun Google Aktif"
+                                        } else {
+                                            "Akun Google Belum Login"
+                                        },
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    Text(
+                                        text = if (uiState.isGoogleLoggedIn) {
+                                            "Siap membuka BPOID & Report"
+                                        } else {
+                                            "Diperlukan untuk BPOID & Report"
+                                        },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                            TextButton(
+                                onClick = { onStartGoogleLogin(null) },
+                                modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                            ) {
+                                Text(if (uiState.isGoogleLoggedIn) "Ganti Akun" else "Login Google")
+                            }
+                        }
+                    }
+
+                    ServiceDestination.attendanceDestinations.forEach { destination ->
                         Button(
                             onClick = { onOpenWebDestination(destination) },
                             modifier = Modifier
@@ -509,6 +580,138 @@ fun HomeScreen(
         }
     }
 
+    // Settings Dialog (Tema Tampilan + Akun Google + Reset Pengaturan)
+    if (uiState.showSettingsDialog) {
+        AlertDialog(
+            onDismissRequest = onDismissSettings,
+            title = { Text("Pengaturan Aplikasi") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(
+                        text = "Tema Tampilan",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    ThemeMode.entries.forEach { mode ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 48.dp)
+                                .clickable { onThemeModeSelected(mode) },
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            RadioButton(
+                                selected = settings.themeMode == mode,
+                                onClick = { onThemeModeSelected(mode) }
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = mode.label,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Medium
+                                )
+                                Text(
+                                    text = mode.description,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+
+                    HorizontalDivider()
+
+                    Text(
+                        text = "Akun Google (Apps Script)",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    OutlinedButton(
+                        onClick = { onStartGoogleLogin(null) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 48.dp)
+                    ) {
+                        Icon(Icons.Default.AccountCircle, contentDescription = null)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            if (uiState.isGoogleLoggedIn) {
+                                "Ganti / Perbarui Login Google"
+                            } else {
+                                "Login Akun Google"
+                            }
+                        )
+                    }
+
+                    HorizontalDivider()
+
+                    Text(
+                        text = "Data & Jadwal",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    OutlinedButton(
+                        onClick = onRequestResetConfirmation,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("settings_reset_button")
+                    ) {
+                        Icon(Icons.Default.RestartAlt, contentDescription = null)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Reset Pengaturan")
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = onDismissSettings) {
+                    Text("Tutup")
+                }
+            }
+        )
+    }
+
+    // Google Login Verification Dialog before opening Google Apps Script links
+    val pendingGoogleDest = uiState.pendingGoogleLoginDestination
+    if (pendingGoogleDest != null) {
+        AlertDialog(
+            onDismissRequest = onDismissGoogleLoginPrompt,
+            title = { Text("Login Akun Google Diperlukan") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "Halaman "${pendingGoogleDest.title}" berjalan di Google Apps Script dan membutuhkan akun Google yang sudah login di WebView aplikasi.",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    Text(
+                        text = "Silakan login Google terlebih dahulu agar formulir absensi / report tidak meminta ulang atau menolak akses.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = { onStartGoogleLogin(pendingGoogleDest) },
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                ) {
+                    Text("Login Google Dulu")
+                }
+            },
+            dismissButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    TextButton(onClick = onDismissGoogleLoginPrompt) {
+                        Text("Batal")
+                    }
+                    TextButton(onClick = onConfirmAlreadyLoggedIn) {
+                        Text("Sudah Login, Lanjut")
+                    }
+                }
+            }
+        )
+    }
+
     // In-App Update Dialog
     if (uiState.showUpdateDialog && availableUpdate != null) {
         AlertDialog(
@@ -577,7 +780,7 @@ fun HomeScreen(
             onDismissRequest = onDismissResetConfirmation,
             title = { Text("Reset Pengaturan?") },
             text = {
-                Text("Semua jam kerja, hari aktif, dan status resume harian akan dikembalikan ke pengaturan awal.")
+                Text("Semua jam kerja, hari aktif, tema tampilan, dan status resume harian akan dikembalikan ke pengaturan awal.")
             },
             confirmButton = {
                 Button(onClick = onConfirmResetSettings) {

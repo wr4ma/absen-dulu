@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.i3arc.absen.domain.ThemeMode
 import com.i3arc.absen.domain.WorkScheduleCalculator
 import com.i3arc.absen.domain.WorkScheduleSettings
 import kotlinx.coroutines.flow.Flow
@@ -31,6 +32,8 @@ class SchedulePreferencesRepository(
         val MANUAL_CLOCK_OUT_MINUTE = intPreferencesKey("manual_clock_out_minute")
         val ACTIVE_DAYS = stringSetPreferencesKey("active_days")
         val RESUME_COMPLETED_DATE = stringPreferencesKey("resume_completed_date")
+        val THEME_MODE = stringPreferencesKey("theme_mode")
+        val GOOGLE_LOGIN_CONFIRMED = booleanPreferencesKey("google_login_confirmed")
     }
 
     val settingsFlow: Flow<WorkScheduleSettings> = dataStore.data.map { prefs ->
@@ -62,13 +65,17 @@ class SchedulePreferencesRepository(
         }
 
         val completedDate = prefs[Keys.RESUME_COMPLETED_DATE]
+        val themeMode = ThemeMode.fromName(prefs[Keys.THEME_MODE])
+        val googleLoginConfirmed = prefs[Keys.GOOGLE_LOGIN_CONFIRMED] ?: false
 
         return WorkScheduleSettings(
             clockInTime = clockIn,
             manualClockOutEnabled = manualEnabled,
             manualClockOutTime = manualOut,
             activeDays = activeDays,
-            resumeCompletedDate = completedDate
+            resumeCompletedDate = completedDate,
+            themeMode = themeMode,
+            googleLoginConfirmed = googleLoginConfirmed
         )
     }
 
@@ -137,6 +144,20 @@ class SchedulePreferencesRepository(
                     prefs.remove(Keys.RESUME_COMPLETED_DATE)
                 }
             }
+        }
+        return getCurrentSettings()
+    }
+
+    suspend fun updateThemeMode(mode: ThemeMode): WorkScheduleSettings {
+        dataStore.edit { prefs ->
+            prefs[Keys.THEME_MODE] = mode.name
+        }
+        return getCurrentSettings()
+    }
+
+    suspend fun setGoogleLoginConfirmed(confirmed: Boolean): WorkScheduleSettings {
+        dataStore.edit { prefs ->
+            prefs[Keys.GOOGLE_LOGIN_CONFIRMED] = confirmed
         }
         return getCurrentSettings()
     }
