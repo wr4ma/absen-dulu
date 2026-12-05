@@ -106,6 +106,7 @@ fun hasLocationPermission(context: Context): Boolean {
 fun ServiceWebViewScreen(
     destination: ServiceDestination,
     onMyRobinSessionDetected: () -> Unit = {},
+    onMyRobinSessionNotDetected: () -> Unit = {},
     onClose: () -> Unit,
     modifier: Modifier = Modifier
 ) {
