@@ -37,10 +37,11 @@ class SchedulePreferencesRepository(
         val CLOCK_OUT_COMPLETED_DATE = stringPreferencesKey("clock_out_completed_date")
         val RESUME_COMPLETED_DATE = stringPreferencesKey("resume_completed_date")
         val MYROBIN_LOGGED_IN_DATE = stringPreferencesKey("myrobin_logged_in_date")
-        val MYROBIN_FULL_NAME = stringPreferencesKey("myrobin_full_name")
-        val MYROBIN_EMPLOYEE_ID = stringPreferencesKey("myrobin_employee_id")
-        val MYROBIN_JOB_TITLE = stringPreferencesKey("myrobin_job_title")
-        val MYROBIN_AVATAR_URL = stringPreferencesKey("myrobin_avatar_url")
+        val USER_FULL_NAME = stringPreferencesKey("myrobin_full_name")
+        val USER_PARTNER_ID = stringPreferencesKey("myrobin_employee_id")
+        val USER_PLACEMENT_CITY = stringPreferencesKey("user_placement_city")
+        val USER_AVATAR_URL = stringPreferencesKey("myrobin_avatar_url")
+        val PROFILE_SETUP_COMPLETED = booleanPreferencesKey("profile_setup_completed")
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val ACKNOWLEDGED_DISCLAIMER_VERSION = intPreferencesKey("acknowledged_disclaimer_version")
         val DAILY_RECORDS = stringSetPreferencesKey("daily_records")
@@ -93,10 +94,12 @@ class SchedulePreferencesRepository(
             clockOutCompletedDate = coDoneDate,
             resumeCompletedDate = completedDate,
             myRobinLoggedInDate = prefs[Keys.MYROBIN_LOGGED_IN_DATE],
-            myRobinFullName = prefs[Keys.MYROBIN_FULL_NAME].orEmpty(),
-            myRobinEmployeeId = prefs[Keys.MYROBIN_EMPLOYEE_ID].orEmpty(),
-            myRobinJobTitle = prefs[Keys.MYROBIN_JOB_TITLE].orEmpty(),
-            myRobinAvatarUrl = prefs[Keys.MYROBIN_AVATAR_URL].orEmpty(),
+            userFullName = prefs[Keys.USER_FULL_NAME].orEmpty(),
+            userPartnerId = prefs[Keys.USER_PARTNER_ID].orEmpty(),
+            userPlacementCity = prefs[Keys.USER_PLACEMENT_CITY].orEmpty(),
+            userAvatarUrl = prefs[Keys.USER_AVATAR_URL].orEmpty(),
+            isProfileSetupCompleted = prefs[Keys.PROFILE_SETUP_COMPLETED]
+                ?: (prefs[Keys.USER_FULL_NAME].orEmpty().isNotBlank() && prefs[Keys.USER_PARTNER_ID].orEmpty().isNotBlank()),
             themeMode = themeMode,
             acknowledgedDisclaimerVersionCode = ackDisclaimerVersion,
             dailyRecords = decodedRecords
@@ -335,21 +338,24 @@ class SchedulePreferencesRepository(
         return getCurrentSettings()
     }
 
-    suspend fun saveMyRobinProfile(
+    suspend fun saveUserProfile(
         fullName: String,
-        employeeId: String,
-        jobTitle: String,
-        avatarUrl: String
+        partnerId: String,
+        placementCity: String,
+        avatarUri: String? = null
     ): WorkScheduleSettings {
         dataStore.edit { prefs ->
-            if (fullName.isNotBlank()) prefs[Keys.MYROBIN_FULL_NAME] = fullName.trim()
-            if (employeeId.isNotBlank()) prefs[Keys.MYROBIN_EMPLOYEE_ID] = employeeId.trim()
-            if (jobTitle.isNotBlank()) prefs[Keys.MYROBIN_JOB_TITLE] = jobTitle.trim()
-            val existingAvatar = prefs[Keys.MYROBIN_AVATAR_URL].orEmpty()
-            val hasLocalCustomAvatar = existingAvatar.startsWith("file://") || existingAvatar.startsWith("content://")
-            if (avatarUrl.isNotBlank() && !hasLocalCustomAvatar) {
-                prefs[Keys.MYROBIN_AVATAR_URL] = avatarUrl.trim()
+            prefs[Keys.USER_FULL_NAME] = fullName.trim()
+            prefs[Keys.USER_PARTNER_ID] = partnerId.trim()
+            prefs[Keys.USER_PLACEMENT_CITY] = placementCity.trim()
+            if (avatarUri != null) {
+                if (avatarUri.isBlank()) {
+                    prefs.remove(Keys.USER_AVATAR_URL)
+                } else {
+                    prefs[Keys.USER_AVATAR_URL] = avatarUri.trim()
+                }
             }
+            prefs[Keys.PROFILE_SETUP_COMPLETED] = true
         }
         return getCurrentSettings()
     }
@@ -357,20 +363,29 @@ class SchedulePreferencesRepository(
     suspend fun saveCustomAvatarUri(avatarUri: String): WorkScheduleSettings {
         dataStore.edit { prefs ->
             if (avatarUri.isBlank()) {
-                prefs.remove(Keys.MYROBIN_AVATAR_URL)
+                prefs.remove(Keys.USER_AVATAR_URL)
             } else {
-                prefs[Keys.MYROBIN_AVATAR_URL] = avatarUri.trim()
+                prefs[Keys.USER_AVATAR_URL] = avatarUri.trim()
             }
         }
         return getCurrentSettings()
     }
 
     suspend fun resetAllSettings(): WorkScheduleSettings {
-        val currentDisclaimerVersion = getCurrentSettings().acknowledgedDisclaimerVersionCode
+        val current = getCurrentSettings()
         dataStore.edit { prefs ->
             prefs.clear()
-            if (currentDisclaimerVersion > 0) {
-                prefs[Keys.ACKNOWLEDGED_DISCLAIMER_VERSION] = currentDisclaimerVersion
+            if (current.acknowledgedDisclaimerVersionCode > 0) {
+                prefs[Keys.ACKNOWLEDGED_DISCLAIMER_VERSION] = current.acknowledgedDisclaimerVersionCode
+            }
+            if (current.isProfileSetupCompleted) {
+                prefs[Keys.USER_FULL_NAME] = current.userFullName
+                prefs[Keys.USER_PARTNER_ID] = current.userPartnerId
+                prefs[Keys.USER_PLACEMENT_CITY] = current.userPlacementCity
+                if (current.userAvatarUrl.isNotBlank()) {
+                    prefs[Keys.USER_AVATAR_URL] = current.userAvatarUrl
+                }
+                prefs[Keys.PROFILE_SETUP_COMPLETED] = true
             }
         }
         return getCurrentSettings()

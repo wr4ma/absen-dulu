@@ -46,6 +46,7 @@ import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.LightMode
@@ -64,8 +65,13 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.MenuAnchorType
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -121,6 +127,7 @@ import androidx.compose.ui.window.DialogProperties
 import com.i3arc.absen.BuildConfig
 import com.i3arc.absen.domain.DailyAttendanceRecord
 import com.i3arc.absen.domain.HomeTab
+import com.i3arc.absen.domain.PlacementCityOptions
 import com.i3arc.absen.domain.ServiceDestination
 import com.i3arc.absen.domain.ThemeMode
 import com.i3arc.absen.domain.WorkScheduleCalculator
@@ -169,6 +176,9 @@ fun HomeScreen(
     onOpenPermissionsDialog: () -> Unit = {},
     onDismissPermissionsDialog: () -> Unit = {},
     onCustomAvatarPicked: (Uri?) -> Unit = {},
+    onSaveUserProfile: (String, String, String, Uri?) -> Unit = { _, _, _, _ -> },
+    onOpenEditProfile: () -> Unit = {},
+    onDismissEditProfile: () -> Unit = {},
     onOpenSettings: () -> Unit = {},
     onDismissSettings: () -> Unit = {},
     onToggleThemeMode: () -> Unit = {},
@@ -224,10 +234,10 @@ fun HomeScreen(
         contentColor = MaterialTheme.colorScheme.onBackground,
         topBar = {
             UserGreetingTopHeader(
-                fullName = settings.myRobinFullName,
-                employeeId = settings.myRobinEmployeeId,
-                jobTitle = settings.myRobinJobTitle,
-                avatarUrl = settings.myRobinAvatarUrl,
+                fullName = settings.userFullName,
+                partnerId = settings.userPartnerId,
+                placementCity = settings.userPlacementCity,
+                avatarUrl = settings.userAvatarUrl,
                 hasAvailableUpdate = availableUpdate != null,
                 onPickAvatarFromGallery = onCustomAvatarPicked,
                 onOpenUpdateDialog = onOpenUpdateDialog,
@@ -331,6 +341,40 @@ fun HomeScreen(
         )
     }
 
+    if (uiState.showProfileSetupDialog) {
+        UserProfileFormDialog(
+            title = "Lengkapi Profil Mitra",
+            subtitle = "Isi data diri Anda untuk ditampilkan pada halaman utama aplikasi.",
+            initialFullName = settings.userFullName,
+            initialPartnerId = settings.userPartnerId,
+            initialPlacementCity = settings.userPlacementCity,
+            initialAvatarUrl = settings.userAvatarUrl,
+            dismissible = false,
+            confirmLabel = "Simpan & Lanjutkan",
+            onDismiss = {},
+            onSave = { name, partnerId, placement, pickedAvatar ->
+                onSaveUserProfile(name, partnerId, placement, pickedAvatar)
+            }
+        )
+    }
+
+    if (uiState.showEditProfileDialog) {
+        UserProfileFormDialog(
+            title = "Ubah Profil Mitra",
+            subtitle = "Perbarui foto profil, nama, ID Mitra, dan kota penempatan Anda.",
+            initialFullName = settings.userFullName,
+            initialPartnerId = settings.userPartnerId,
+            initialPlacementCity = settings.userPlacementCity,
+            initialAvatarUrl = settings.userAvatarUrl,
+            dismissible = true,
+            confirmLabel = "Simpan Perubahan",
+            onDismiss = onDismissEditProfile,
+            onSave = { name, partnerId, placement, pickedAvatar ->
+                onSaveUserProfile(name, partnerId, placement, pickedAvatar)
+            }
+        )
+    }
+
     if (uiState.showPermissionsDialog && (!uiState.allPermissionsGranted || !DebugNotificationHelper.canDrawOverlays(context))) {
         AlertDialog(
             containerColor = MaterialTheme.colorScheme.surface,
@@ -429,6 +473,48 @@ fun HomeScreen(
                     modifier = Modifier.verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
+                    // Grup 0: Profil Mitra (Nama, ID Mitra, Penempatan, Foto Profil)
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = "Profil Mitra",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = buildString {
+                                    append(settings.userFullName.ifBlank { "Belum diisi" })
+                                    if (settings.userPartnerId.isNotBlank()) {
+                                        append(" • ${settings.userPartnerId}")
+                                    }
+                                    if (settings.userPlacementCity.isNotBlank()) {
+                                        append("\nPenempatan: ${settings.userPlacementCity}")
+                                    }
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            OutlinedButton(
+                                onClick = onOpenEditProfile,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("settings_edit_profile_button")
+                            ) {
+                                Icon(Icons.Default.Edit, contentDescription = null)
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("Ubah Profil Mitra")
+                            }
+                        }
+                    }
+
                     // Grup 1: Tampilan Tema (Sederhana Light / Dark)
                     Surface(
                         shape = RoundedCornerShape(12.dp),
@@ -1740,8 +1826,8 @@ private fun DefaultProfileAvatarGraphic(modifier: Modifier = Modifier) {
 @Composable
 private fun UserGreetingTopHeader(
     fullName: String,
-    employeeId: String,
-    jobTitle: String,
+    partnerId: String,
+    placementCity: String,
     avatarUrl: String,
     hasAvailableUpdate: Boolean,
     onPickAvatarFromGallery: (Uri?) -> Unit,
@@ -1750,8 +1836,14 @@ private fun UserGreetingTopHeader(
 ) {
     val context = LocalContext.current
     val displayName = fullName.ifBlank { "Absen dulu ah!" }
-    val displayId = employeeId.ifBlank { "ID-—" }
-    val displayJob = jobTitle.ifBlank { "Login MyRobin untuk sinkron profil" }
+    val formattedId = partnerId.trim().let { raw ->
+        when {
+            raw.isBlank() -> "ID-—"
+            raw.startsWith("ID-", ignoreCase = true) -> "ID-" + raw.substring(3)
+            else -> "ID-$raw"
+        }
+    }
+    val displayPlacement = placementCity.ifBlank { "Pilih kota penempatan" }
 
     val galleryLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
@@ -1839,7 +1931,7 @@ private fun UserGreetingTopHeader(
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = "$displayName • $displayId",
+                    text = "$displayName • $formattedId",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onBackground,
@@ -1847,7 +1939,7 @@ private fun UserGreetingTopHeader(
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = displayJob,
+                    text = displayPlacement,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -1901,4 +1993,245 @@ private fun UserGreetingTopHeader(
             }
         }
     }
+}
+
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun UserProfileFormDialog(
+    title: String,
+    subtitle: String,
+    initialFullName: String,
+    initialPartnerId: String,
+    initialPlacementCity: String,
+    initialAvatarUrl: String,
+    dismissible: Boolean,
+    confirmLabel: String,
+    onDismiss: () -> Unit,
+    onSave: (String, String, String, Uri?) -> Unit
+) {
+    val context = LocalContext.current
+    var fullName by remember(initialFullName) { mutableStateOf(initialFullName) }
+    var partnerId by remember(initialPartnerId) {
+        val stripped = if (initialPartnerId.startsWith("ID-", ignoreCase = true)) {
+            initialPartnerId.substring(3)
+        } else {
+            initialPartnerId
+        }
+        mutableStateOf(stripped)
+    }
+    var placementCity by remember(initialPlacementCity) { mutableStateOf(initialPlacementCity) }
+    var placementExpanded by remember { mutableStateOf(false) }
+    var pickedAvatarUri by remember { mutableStateOf<Uri?>(null) }
+
+    val galleryLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            pickedAvatarUri = uri
+        }
+    }
+
+    val effectivePreviewSource = pickedAvatarUri?.toString() ?: initialAvatarUrl
+    var previewBitmap by remember(effectivePreviewSource) { mutableStateOf<ImageBitmap?>(null) }
+    LaunchedEffect(effectivePreviewSource) {
+        if (effectivePreviewSource.isBlank()) {
+            previewBitmap = null
+            return@LaunchedEffect
+        }
+        previewBitmap = withContext(Dispatchers.IO) {
+            runCatching {
+                when {
+                    effectivePreviewSource.startsWith("file://") || effectivePreviewSource.startsWith("content://") -> {
+                        val parsed = Uri.parse(effectivePreviewSource)
+                        context.contentResolver.openInputStream(parsed)?.use { stream ->
+                            BitmapFactory.decodeStream(stream)?.asImageBitmap()
+                        }
+                    }
+                    else -> {
+                        val conn = URL(effectivePreviewSource).openConnection().apply {
+                            connectTimeout = 5000
+                            readTimeout = 5000
+                        }
+                        conn.getInputStream().use { stream ->
+                            BitmapFactory.decodeStream(stream)?.asImageBitmap()
+                        }
+                    }
+                }
+            }.getOrNull()
+        }
+    }
+
+    val isFormValid = fullName.trim().isNotBlank() &&
+        partnerId.trim().isNotBlank() &&
+        placementCity.trim().isNotBlank()
+
+    AlertDialog(
+        containerColor = MaterialTheme.colorScheme.surface,
+        titleContentColor = MaterialTheme.colorScheme.onSurface,
+        textContentColor = MaterialTheme.colorScheme.onSurface,
+        onDismissRequest = { if (dismissible) onDismiss() },
+        properties = DialogProperties(
+            dismissOnBackPress = dismissible,
+            dismissOnClickOutside = dismissible
+        ),
+        title = {
+            Text(
+                text = title,
+                fontWeight = FontWeight.Bold
+            )
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(64.dp)
+                            .clip(ScallopedAvatarShape())
+                            .background(MaterialTheme.colorScheme.primaryContainer)
+                            .clickable { galleryLauncher.launch("image/*") }
+                            .testTag("profile_dialog_avatar_preview"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        val bmp = previewBitmap
+                        if (bmp != null) {
+                            Image(
+                                bitmap = bmp,
+                                contentDescription = "Pratinjau Foto Profil",
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        } else {
+                            DefaultProfileAvatarGraphic(modifier = Modifier.fillMaxSize())
+                        }
+                    }
+
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = "Foto Profil (Opsional)",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        OutlinedButton(
+                            onClick = { galleryLauncher.launch("image/*") },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 44.dp)
+                                .testTag("profile_dialog_pick_photo_button")
+                        ) {
+                            Text(if (previewBitmap != null) "Ganti Foto" else "Pilih dari Galeri")
+                        }
+                    }
+                }
+
+                OutlinedTextField(
+                    value = fullName,
+                    onValueChange = { fullName = it },
+                    label = { Text("Nama") },
+                    placeholder = { Text("Contoh: Wildhan Ramdhani A") },
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("profile_dialog_name_input")
+                )
+
+                OutlinedTextField(
+                    value = partnerId,
+                    onValueChange = { partnerId = it },
+                    label = { Text("ID Mitra") },
+                    placeholder = { Text("Contoh: 355 atau ID-355") },
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("profile_dialog_partner_id_input")
+                )
+
+                ExposedDropdownMenuBox(
+                    expanded = placementExpanded,
+                    onExpandedChange = { placementExpanded = !placementExpanded },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    OutlinedTextField(
+                        value = placementCity,
+                        onValueChange = {},
+                        readOnly = true,
+                        label = { Text("Penempatan") },
+                        placeholder = { Text("Pilih Kota/Kabupaten (Jawa Barat & Bali)") },
+                        trailingIcon = {
+                            ExposedDropdownMenuDefaults.TrailingIcon(expanded = placementExpanded)
+                        },
+                        colors = ExposedDropdownMenuDefaults.outlinedTextFieldColors(),
+                        modifier = Modifier
+                            .menuAnchor(MenuAnchorType.PrimaryNotEditable)
+                            .fillMaxWidth()
+                            .testTag("profile_dialog_placement_dropdown")
+                    )
+
+                    ExposedDropdownMenu(
+                        expanded = placementExpanded,
+                        onDismissRequest = { placementExpanded = false }
+                    ) {
+                        PlacementCityOptions.CITIES_JABAR_BALI.forEach { city ->
+                            DropdownMenuItem(
+                                text = { Text(city) },
+                                onClick = {
+                                    placementCity = city
+                                    placementExpanded = false
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    val normalizedId = partnerId.trim().let { raw ->
+                        if (raw.startsWith("ID-", ignoreCase = true)) {
+                            "ID-" + raw.substring(3)
+                        } else {
+                            "ID-$raw"
+                        }
+                    }
+                    onSave(fullName.trim(), normalizedId, placementCity.trim(), pickedAvatarUri)
+                },
+                enabled = isFormValid,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("profile_dialog_save_button")
+            ) {
+                Text(confirmLabel)
+            }
+        },
+        dismissButton = if (dismissible) {
+            {
+                TextButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                ) {
+                    Text("Batal")
+                }
+            }
+        } else {
+            null
+        }
+    )
 }

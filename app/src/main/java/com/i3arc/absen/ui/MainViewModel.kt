@@ -12,7 +12,6 @@ import com.i3arc.absen.alarm.ReminderScheduler
 import com.i3arc.absen.data.SchedulePreferencesRepository
 import com.i3arc.absen.data.scheduleDataStore
 import com.i3arc.absen.domain.HomeTab
-import com.i3arc.absen.domain.MyRobinProfile
 import com.i3arc.absen.domain.ScheduledResumeSlot
 import com.i3arc.absen.domain.ServiceDestination
 import com.i3arc.absen.domain.ThemeMode
@@ -54,6 +53,8 @@ data class MainUiState(
     val showSettingsDialog: Boolean = false,
     val showResetConfirmation: Boolean = false,
     val showDisclaimerDialog: Boolean = false,
+    val showProfileSetupDialog: Boolean = false,
+    val showEditProfileDialog: Boolean = false,
     val showBpoidRequiresMyRobinDialog: Boolean = false,
     val isCheckingUpdate: Boolean = false,
     val availableUpdate: AppReleaseInfo? = null,
@@ -109,6 +110,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 val ignoringBattery = checkIgnoringBatteryOptimizations(appContext)
                 val allGranted = hasNotif && hasLoc && canExact && ignoringBattery
                 val shouldShowDisclaimer = normalized.acknowledgedDisclaimerVersionCode != BuildConfig.VERSION_CODE
+                val shouldShowInitialProfileSetup = !shouldShowDisclaimer && !normalized.isProfileSetupCompleted
 
                 _uiState.update { state ->
                     state.copy(
@@ -122,7 +124,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         hasLocationPermission = hasLoc,
                         isIgnoringBatteryOptimizations = ignoringBattery,
                         showPermissionsDialog = if (allGranted) false else state.showPermissionsDialog,
-                        showDisclaimerDialog = shouldShowDisclaimer
+                        showDisclaimerDialog = shouldShowDisclaimer,
+                        showProfileSetupDialog = shouldShowInitialProfileSetup
                     )
                 }
             }
@@ -438,42 +441,78 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-        fun onCustomAvatarPicked(uri: Uri?) {
+    private fun copyUriToInternalAvatar(appContext: Context, uri: Uri): String {
+        return runCatching {
+            val avatarDir = File(appContext.filesDir, "profile").apply { mkdirs() }
+            avatarDir.listFiles()?.forEach { it.delete() }
+            val outFile = File(avatarDir, "avatar_${System.currentTimeMillis()}.jpg")
+            appContext.contentResolver.openInputStream(uri)?.use { input ->
+                outFile.outputStream().use { output ->
+                    input.copyTo(output)
+                }
+            }
+            if (outFile.exists() && outFile.length() > 0L) {
+                Uri.fromFile(outFile).toString()
+            } else {
+                ""
+            }
+        }.getOrDefault("")
+    }
+
+    fun onCustomAvatarPicked(uri: Uri?) {
         if (uri == null) return
         val appContext = getApplication<Application>()
         viewModelScope.launch {
-            val savedFileUri = runCatching {
-                val avatarDir = File(appContext.filesDir, "profile").apply { mkdirs() }
-                // Clean old avatar files so Coil/Bitmap cache always refreshes cleanly
-                avatarDir.listFiles()?.forEach { it.delete() }
-                val outFile = File(avatarDir, "avatar_${System.currentTimeMillis()}.jpg")
-                appContext.contentResolver.openInputStream(uri)?.use { input ->
-                    outFile.outputStream().use { output ->
-                        input.copyTo(output)
-                    }
-                }
-                if (outFile.exists() && outFile.length() > 0L) {
-                    Uri.fromFile(outFile).toString()
-                } else {
-                    ""
-                }
-            }.getOrDefault("")
-
+            val savedFileUri = copyUriToInternalAvatar(appContext, uri)
             if (savedFileUri.isNotBlank()) {
                 repository.saveCustomAvatarUri(savedFileUri)
             }
         }
     }
 
-    fun onMyRobinProfileExtracted(profile: MyRobinProfile) {
-        if (!profile.hasProfile) return
-        viewModelScope.launch {
-            repository.saveMyRobinProfile(
-                fullName = profile.fullName,
-                employeeId = profile.employeeId,
-                jobTitle = profile.jobTitle,
-                avatarUrl = profile.avatarUrl
+    fun onOpenEditProfileDialog() {
+        _uiState.update {
+            it.copy(
+                showSettingsDialog = false,
+                showEditProfileDialog = true
             )
+        }
+    }
+
+    fun onDismissEditProfileDialog() {
+        _uiState.update { it.copy(showEditProfileDialog = false) }
+    }
+
+    fun onSaveUserProfile(
+        fullName: String,
+        partnerId: String,
+        placementCity: String,
+        pickedAvatarUri: Uri?
+    ) {
+        val cleanName = fullName.trim()
+        val cleanPartnerId = partnerId.trim()
+        val cleanPlacement = placementCity.trim()
+        if (cleanName.isBlank() || cleanPartnerId.isBlank() || cleanPlacement.isBlank()) return
+
+        val appContext = getApplication<Application>()
+        viewModelScope.launch {
+            val savedAvatarUri = if (pickedAvatarUri != null) {
+                copyUriToInternalAvatar(appContext, pickedAvatarUri).takeIf { it.isNotBlank() }
+            } else {
+                null
+            }
+            repository.saveUserProfile(
+                fullName = cleanName,
+                partnerId = cleanPartnerId,
+                placementCity = cleanPlacement,
+                avatarUri = savedAvatarUri
+            )
+            _uiState.update {
+                it.copy(
+                    showProfileSetupDialog = false,
+                    showEditProfileDialog = false
+                )
+            }
         }
     }
 

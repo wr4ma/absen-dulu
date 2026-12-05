@@ -79,14 +79,46 @@ data class DailyAttendanceRecord(
     }
 }
 
-data class MyRobinProfile(
-    val fullName: String = "",
-    val employeeId: String = "",
-    val jobTitle: String = "",
-    val avatarUrl: String = ""
-) {
-    val hasProfile: Boolean
-        get() = fullName.isNotBlank() || employeeId.isNotBlank() || jobTitle.isNotBlank()
+object PlacementCityOptions {
+    // Daftar Kota & Kabupaten di Jawa Barat dan Bali diurutkan A-Z
+    val CITIES_JABAR_BALI: List<String> = listOf(
+        "Kabupaten Badung",
+        "Kabupaten Bandung",
+        "Kabupaten Bandung Barat",
+        "Kabupaten Bangli",
+        "Kabupaten Bekasi",
+        "Kabupaten Bogor",
+        "Kabupaten Buleleng",
+        "Kabupaten Ciamis",
+        "Kabupaten Cianjur",
+        "Kabupaten Cirebon",
+        "Kabupaten Garut",
+        "Kabupaten Gianyar",
+        "Kabupaten Indramayu",
+        "Kabupaten Jembrana",
+        "Kabupaten Karawang",
+        "Kabupaten Karangasem",
+        "Kabupaten Klungkung",
+        "Kabupaten Kuningan",
+        "Kabupaten Majalengka",
+        "Kabupaten Pangandaran",
+        "Kabupaten Purwakarta",
+        "Kabupaten Subang",
+        "Kabupaten Sukabumi",
+        "Kabupaten Sumedang",
+        "Kabupaten Tabanan",
+        "Kabupaten Tasikmalaya",
+        "Kota Bandung",
+        "Kota Banjar",
+        "Kota Bekasi",
+        "Kota Bogor",
+        "Kota Cimahi",
+        "Kota Cirebon",
+        "Kota Denpasar",
+        "Kota Depok",
+        "Kota Sukabumi",
+        "Kota Tasikmalaya"
+    ).sorted()
 }
 
 data class WorkScheduleSettings(
@@ -98,10 +130,11 @@ data class WorkScheduleSettings(
     val clockOutCompletedDate: String? = null,
     val resumeCompletedDate: String? = null,
     val myRobinLoggedInDate: String? = null,
-    val myRobinFullName: String = "",
-    val myRobinEmployeeId: String = "",
-    val myRobinJobTitle: String = "",
-    val myRobinAvatarUrl: String = "",
+    val userFullName: String = "",
+    val userPartnerId: String = "",
+    val userPlacementCity: String = "",
+    val userAvatarUrl: String = "",
+    val isProfileSetupCompleted: Boolean = false,
     val themeMode: ThemeMode = ThemeMode.LIGHT,
     val acknowledgedDisclaimerVersionCode: Int = 0,
     val dailyRecords: Map<LocalDate, DailyAttendanceRecord> = emptyMap()
