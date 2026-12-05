@@ -36,6 +36,7 @@ class SchedulePreferencesRepository(
         val CLOCK_IN_COMPLETED_DATE = stringPreferencesKey("clock_in_completed_date")
         val CLOCK_OUT_COMPLETED_DATE = stringPreferencesKey("clock_out_completed_date")
         val RESUME_COMPLETED_DATE = stringPreferencesKey("resume_completed_date")
+        val MYROBIN_LOGGED_IN_DATE = stringPreferencesKey("myrobin_logged_in_date")
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val ACKNOWLEDGED_DISCLAIMER_VERSION = intPreferencesKey("acknowledged_disclaimer_version")
         val DAILY_RECORDS = stringSetPreferencesKey("daily_records")
@@ -87,6 +88,7 @@ class SchedulePreferencesRepository(
             clockInCompletedDate = ciDoneDate,
             clockOutCompletedDate = coDoneDate,
             resumeCompletedDate = completedDate,
+            myRobinLoggedInDate = prefs[Keys.MYROBIN_LOGGED_IN_DATE],
             themeMode = themeMode,
             acknowledgedDisclaimerVersionCode = ackDisclaimerVersion,
             dailyRecords = decodedRecords
@@ -312,6 +314,17 @@ class SchedulePreferencesRepository(
             }
         }
         return syncTodaySnapshot(today)
+    }
+
+    suspend fun setMyRobinLoggedInForDate(date: LocalDate, loggedIn: Boolean): WorkScheduleSettings {
+        dataStore.edit { prefs ->
+            if (loggedIn) {
+                prefs[Keys.MYROBIN_LOGGED_IN_DATE] = date.toString()
+            } else if (prefs[Keys.MYROBIN_LOGGED_IN_DATE] == date.toString()) {
+                prefs.remove(Keys.MYROBIN_LOGGED_IN_DATE)
+            }
+        }
+        return getCurrentSettings()
     }
 
     suspend fun resetAllSettings(): WorkScheduleSettings {
