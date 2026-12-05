@@ -82,6 +82,8 @@ class MainActivity : ComponentActivity() {
                         onManualClockOutToggled = viewModel::onManualClockOutToggled,
                         onManualClockOutChanged = viewModel::onManualClockOutChanged,
                         onDayToggled = viewModel::onDayToggled,
+                        onClockInCompletedChanged = viewModel::onClockInCompletedChanged,
+                        onClockOutCompletedChanged = viewModel::onClockOutCompletedChanged,
                         onResumeCompletedChanged = viewModel::onResumeCompletedChanged,
                         onOpenWebDestination = viewModel::onOpenWebDestination,
                         onRequestNotificationPermission = {

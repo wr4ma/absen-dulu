@@ -25,15 +25,17 @@ data class DailyAttendanceRecord(
     val date: LocalDate,
     val clockInTime: LocalTime,
     val clockOutTime: LocalTime,
-    val resumeCompleted: Boolean
+    val clockInCompleted: Boolean = false,
+    val clockOutCompleted: Boolean = false,
+    val resumeCompleted: Boolean = false
 ) {
     fun encode(): String =
-        "${date}|${clockInTime.hour}:${clockInTime.minute}|${clockOutTime.hour}:${clockOutTime.minute}|$resumeCompleted"
+        "${date}|${clockInTime.hour}:${clockInTime.minute}|${clockOutTime.hour}:${clockOutTime.minute}|$clockInCompleted|$clockOutCompleted|$resumeCompleted"
 
     companion object {
         fun decode(raw: String): DailyAttendanceRecord? {
             val parts = raw.split("|")
-            if (parts.size != 4) return null
+            if (parts.size < 4) return null
             val date = runCatching { LocalDate.parse(parts[0]) }.getOrNull() ?: return null
             val inParts = parts[1].split(":")
             val outParts = parts[2].split(":")
@@ -44,13 +46,30 @@ data class DailyAttendanceRecord(
             val clockOut = runCatching {
                 LocalTime.of(outParts[0].toInt().coerceIn(0, 23), outParts[1].toInt().coerceIn(0, 59))
             }.getOrNull() ?: return null
-            val resume = parts[3].toBooleanStrictOrNull() ?: false
-            return DailyAttendanceRecord(
-                date = date,
-                clockInTime = clockIn,
-                clockOutTime = clockOut,
-                resumeCompleted = resume
-            )
+
+            return if (parts.size >= 6) {
+                val ciDone = parts[3].toBooleanStrictOrNull() ?: false
+                val coDone = parts[4].toBooleanStrictOrNull() ?: false
+                val resDone = parts[5].toBooleanStrictOrNull() ?: false
+                DailyAttendanceRecord(
+                    date = date,
+                    clockInTime = clockIn,
+                    clockOutTime = clockOut,
+                    clockInCompleted = ciDone,
+                    clockOutCompleted = coDone,
+                    resumeCompleted = resDone
+                )
+            } else {
+                val legacyResume = parts[3].toBooleanStrictOrNull() ?: false
+                DailyAttendanceRecord(
+                    date = date,
+                    clockInTime = clockIn,
+                    clockOutTime = clockOut,
+                    clockInCompleted = legacyResume,
+                    clockOutCompleted = legacyResume,
+                    resumeCompleted = legacyResume
+                )
+            }
         }
     }
 }
@@ -60,6 +79,8 @@ data class WorkScheduleSettings(
     val manualClockOutEnabled: Boolean = false,
     val manualClockOutTime: LocalTime = DEFAULT_CLOCK_IN.plusHours(9).plusMinutes(30),
     val activeDays: Set<DayOfWeek> = DayOfWeek.entries.toSet(),
+    val clockInCompletedDate: String? = null,
+    val clockOutCompletedDate: String? = null,
     val resumeCompletedDate: String? = null,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val acknowledgedDisclaimerVersionCode: Int = 0,
@@ -72,6 +93,14 @@ data class WorkScheduleSettings(
             WorkScheduleCalculator.calculateDefaultClockOut(clockInTime)
         }
 
+    fun isClockInCompletedFor(date: LocalDate): Boolean {
+        return clockInCompletedDate == date.toString() || (dailyRecords[date]?.clockInCompleted == true)
+    }
+
+    fun isClockOutCompletedFor(date: LocalDate): Boolean {
+        return clockOutCompletedDate == date.toString() || (dailyRecords[date]?.clockOutCompleted == true)
+    }
+
     fun isResumeCompletedFor(date: LocalDate): Boolean {
         return resumeCompletedDate == date.toString() || (dailyRecords[date]?.resumeCompleted == true)
     }
@@ -81,6 +110,7 @@ data class WorkScheduleSettings(
         const val DEFAULT_WORK_HOURS: Long = 9L
         const val DEFAULT_WORK_MINUTES: Long = 30L
         const val CLOCK_IN_LEAD_MINUTES: Long = 10L
+        const val CLOCK_OUT_AFTER_MINUTES: Long = 5L
         const val RESUME_INTERVAL_HOURS: Long = 2L
     }
 }

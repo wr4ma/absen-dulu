@@ -132,6 +132,8 @@ fun HomeScreen(
     onManualClockOutToggled: (Boolean) -> Unit,
     onManualClockOutChanged: (LocalTime) -> Unit,
     onDayToggled: (DayOfWeek) -> Unit,
+    onClockInCompletedChanged: (Boolean) -> Unit = {},
+    onClockOutCompletedChanged: (Boolean) -> Unit = {},
     onResumeCompletedChanged: (Boolean) -> Unit,
     onOpenWebDestination: (ServiceDestination) -> Unit,
     onRequestNotificationPermission: () -> Unit,
@@ -272,6 +274,8 @@ fun HomeScreen(
                 onManualClockOutToggled = onManualClockOutToggled,
                 onManualClockOutChanged = onManualClockOutChanged,
                 onDayToggled = onDayToggled,
+                onClockInCompletedChanged = onClockInCompletedChanged,
+                onClockOutCompletedChanged = onClockOutCompletedChanged,
                 onResumeCompletedChanged = onResumeCompletedChanged,
                 onOpenWebDestination = onOpenWebDestination,
                 onOpenUpdateDialog = onOpenUpdateDialog,
@@ -287,7 +291,6 @@ fun HomeScreen(
         }
     }
 
-    // Disclaimer Dialog — muncul hanya saat pertama kali install atau update versi aplikasi
     if (uiState.showDisclaimerDialog) {
         AlertDialog(
             onDismissRequest = {},
@@ -325,7 +328,6 @@ fun HomeScreen(
         )
     }
 
-    // Popup Perizinan Aplikasi (Lokasi, Notifikasi, Alarm Tepat Waktu, Pengecualian Baterai)
     if (uiState.showPermissionsDialog && !uiState.allPermissionsGranted) {
         AlertDialog(
             onDismissRequest = onDismissPermissionsDialog,
@@ -392,7 +394,6 @@ fun HomeScreen(
         )
     }
 
-    // Settings Dialog (Tema Tampilan + Pembaruan Aplikasi + Menu Debug + Kontak Developer + Reset Pengaturan)
     if (uiState.showSettingsDialog) {
         AlertDialog(
             onDismissRequest = onDismissSettings,
@@ -478,7 +479,6 @@ fun HomeScreen(
 
                     HorizontalDivider()
 
-                    // Menu Debug
                     Text(
                         text = "Menu Debug",
                         style = MaterialTheme.typography.titleSmall,
@@ -553,7 +553,6 @@ fun HomeScreen(
         )
     }
 
-    // In-App Update Dialog
     if (uiState.showUpdateDialog && availableUpdate != null) {
         AlertDialog(
             onDismissRequest = onDismissUpdateDialog,
@@ -621,7 +620,7 @@ fun HomeScreen(
             onDismissRequest = onDismissResetConfirmation,
             title = { Text("Reset Pengaturan?") },
             text = {
-                Text("Semua jam kerja, hari aktif, tema tampilan, dan status resume harian akan dikembalikan ke pengaturan awal.")
+                Text("Semua jam kerja, hari aktif, tema tampilan, dan status absen/resume harian akan dikembalikan ke pengaturan awal.")
             },
             confirmButton = {
                 Button(onClick = onConfirmResetSettings) {
@@ -647,6 +646,8 @@ private fun HomeTabContent(
     onManualClockOutToggled: (Boolean) -> Unit,
     onManualClockOutChanged: (LocalTime) -> Unit,
     onDayToggled: (DayOfWeek) -> Unit,
+    onClockInCompletedChanged: (Boolean) -> Unit,
+    onClockOutCompletedChanged: (Boolean) -> Unit,
     onResumeCompletedChanged: (Boolean) -> Unit,
     onOpenWebDestination: (ServiceDestination) -> Unit,
     onOpenUpdateDialog: () -> Unit,
@@ -656,10 +657,14 @@ private fun HomeTabContent(
     val context = LocalContext.current
     val settings = uiState.settings
     val availableUpdate = uiState.availableUpdate
+    val isClockInDoneToday = settings.isClockInCompletedFor(uiState.today)
+    val isClockOutDoneToday = settings.isClockOutCompletedFor(uiState.today)
     val isResumeDoneToday = settings.isResumeCompletedFor(uiState.today)
     val duration = WorkScheduleCalculator.shiftDuration(settings)
     val durationHours = duration.toHours()
     val durationMinutes = duration.toMinutes() % 60
+    val clockInAlarmTime = settings.clockInTime.minusMinutes(10)
+    val clockOutAlarmTime = settings.effectiveClockOutTime.plusMinutes(5)
 
     Column(
         modifier = modifier
@@ -733,7 +738,7 @@ private fun HomeTabContent(
             }
         }
 
-        // 1. [Izin] — Tampil hanya jika masih ada izin yang belum diberikan; otomatis hilang jika semua izin aktif
+        // 1. [Izin]
         if (!uiState.allPermissionsGranted) {
             Card(
                 modifier = Modifier
@@ -764,7 +769,7 @@ private fun HomeTabContent(
                                 color = MaterialTheme.colorScheme.onErrorContainer
                             )
                             Text(
-                                text = "Aktifkan lokasi, notifikasi, alarm tepat waktu, dan pengecualian baterai agar pengingat serta absensi berjalan lancar.",
+                                text = "Aktifkan lokasi, notifikasi, alarm tepat waktu, dan pengecualian baterai agar alarm pengingat serta absensi berjalan lancar.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onErrorContainer
                             )
@@ -786,7 +791,7 @@ private fun HomeTabContent(
             }
         }
 
-        // 2. [Absen] — Fokus pada pengaturan Clock-in & Clock-out serta tombol Absen MyRobin & BPOID
+        // 2. [Absen] — Clock-in & Clock-out + Alarm 10m sebelum & 5m sesudah + Checkbox penanda
         Card(
             modifier = Modifier
                 .fillMaxWidth()
@@ -810,7 +815,7 @@ private fun HomeTabContent(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Clock-in",
+                            text = "Clock-in (Alarm: ${clockInAlarmTime.format(timeFormatter)}, 10m sebelum)",
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -841,6 +846,29 @@ private fun HomeTabContent(
                     }
                 }
 
+                // Checkbox penanda sudah Clock-in
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                        .clickable { onClockInCompletedChanged(!isClockInDoneToday) },
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Checkbox(
+                        checked = isClockInDoneToday,
+                        onCheckedChange = onClockInCompletedChanged,
+                        modifier = Modifier
+                            .testTag("clock_in_completed_checkbox")
+                            .semantics { contentDescription = "Sudah clock-in" }
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "Sudah clock-in",
+                        style = MaterialTheme.typography.bodyLarge,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+
                 HorizontalDivider()
 
                 Row(
@@ -850,7 +878,7 @@ private fun HomeTabContent(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Clock-out (${if (settings.manualClockOutEnabled) "Manual" else "Otomatis +9 jam 30 menit"})",
+                            text = "Clock-out (Alarm: ${clockOutAlarmTime.format(timeFormatter)}, 5m sesudah)",
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -881,6 +909,29 @@ private fun HomeTabContent(
                         Spacer(modifier = Modifier.width(6.dp))
                         Text("Ubah Clock-out")
                     }
+                }
+
+                // Checkbox penanda sudah Clock-out
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                        .clickable { onClockOutCompletedChanged(!isClockOutDoneToday) },
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Checkbox(
+                        checked = isClockOutDoneToday,
+                        onCheckedChange = onClockOutCompletedChanged,
+                        modifier = Modifier
+                            .testTag("clock_out_completed_checkbox")
+                            .semantics { contentDescription = "Sudah clock-out" }
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "Sudah clock-out",
+                        style = MaterialTheme.typography.bodyLarge,
+                        fontWeight = FontWeight.Medium
+                    )
                 }
 
                 Row(
@@ -927,11 +978,8 @@ private fun HomeTabContent(
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onPrimaryContainer
                         )
-                        val nextReminderText = uiState.nextClockInReminder?.let {
-                            "Pengingat clock-in berikutnya: ${it.toLocalDate().format(dateFormatter)} pukul ${it.toLocalTime().format(timeFormatter)}"
-                        } ?: "Tidak ada hari aktif yang dipilih."
                         Text(
-                            text = nextReminderText,
+                            text = "Alarm aktif: Clock-in ${clockInAlarmTime.format(timeFormatter)} (-10m) & Clock-out ${clockOutAlarmTime.format(timeFormatter)} (+5m)",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onPrimaryContainer
                         )
@@ -981,7 +1029,7 @@ private fun HomeTabContent(
             }
         }
 
-        // 3. [Report Resume] — Fokus pada pengecekan resume harian + tombol Report untuk mengisi resume
+        // 3. [Report Resume]
         Card(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1000,7 +1048,8 @@ private fun HomeTabContent(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .defaultMinSize(minHeight = 48.dp),
+                        .defaultMinSize(minHeight = 48.dp)
+                        .clickable { onResumeCompletedChanged(!isResumeDoneToday) },
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Checkbox(
@@ -1084,6 +1133,8 @@ private fun SummaryTabContent(
                 date = today,
                 clockInTime = settings.clockInTime,
                 clockOutTime = settings.effectiveClockOutTime,
+                clockInCompleted = settings.isClockInCompletedFor(today),
+                clockOutCompleted = settings.isClockOutCompletedFor(today),
                 resumeCompleted = settings.isResumeCompletedFor(today)
             )
             settings.dailyRecords.containsKey(date) -> settings.dailyRecords[date]
@@ -1091,6 +1142,8 @@ private fun SummaryTabContent(
                 date = date,
                 clockInTime = settings.clockInTime,
                 clockOutTime = settings.effectiveClockOutTime,
+                clockInCompleted = settings.isClockInCompletedFor(date),
+                clockOutCompleted = settings.isClockOutCompletedFor(date),
                 resumeCompleted = settings.isResumeCompletedFor(date)
             )
             else -> null
@@ -1201,7 +1254,7 @@ private fun SummaryTabContent(
                             val cellIndex = rowStart + offset
                             val dayNumber = cellIndex - leadingEmptyCells + 1
                             if (dayNumber !in 1..totalDays) {
-                                Spacer(modifier = Modifier.weight(1f).aspectRatio(0.72f))
+                                Spacer(modifier = Modifier.weight(1f).aspectRatio(0.68f))
                             } else {
                                 val cellDate = currentMonth.atDay(dayNumber)
                                 val record = resolveRecordForDate(cellDate)
@@ -1211,7 +1264,7 @@ private fun SummaryTabContent(
                                 Surface(
                                     modifier = Modifier
                                         .weight(1f)
-                                        .aspectRatio(0.72f)
+                                        .aspectRatio(0.68f)
                                         .clip(RoundedCornerShape(8.dp))
                                         .clickable { onSelectDate(cellDate) },
                                     shape = RoundedCornerShape(8.dp),
@@ -1229,7 +1282,7 @@ private fun SummaryTabContent(
                                     Column(
                                         modifier = Modifier
                                             .fillMaxSize()
-                                            .padding(horizontal = 2.dp, vertical = 3.dp),
+                                            .padding(horizontal = 2.dp, vertical = 2.dp),
                                         horizontalAlignment = Alignment.CenterHorizontally,
                                         verticalArrangement = Arrangement.SpaceBetween
                                     ) {
@@ -1241,22 +1294,34 @@ private fun SummaryTabContent(
                                         )
                                         if (record != null) {
                                             Text(
-                                                text = record.clockInTime.format(timeFormatter),
+                                                text = "In ${if (record.clockInCompleted) "✓" else "✗"}",
                                                 fontSize = 8.sp,
                                                 lineHeight = 9.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = if (record.clockInCompleted) {
+                                                    MaterialTheme.colorScheme.primary
+                                                } else {
+                                                    MaterialTheme.colorScheme.error
+                                                },
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Clip
                                             )
                                             Text(
-                                                text = record.clockOutTime.format(timeFormatter),
+                                                text = "Out ${if (record.clockOutCompleted) "✓" else "✗"}",
                                                 fontSize = 8.sp,
                                                 lineHeight = 9.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = if (record.clockOutCompleted) {
+                                                    MaterialTheme.colorScheme.primary
+                                                } else {
+                                                    MaterialTheme.colorScheme.error
+                                                },
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Clip
                                             )
                                             Box(
                                                 modifier = Modifier
-                                                    .size(7.dp)
+                                                    .size(6.dp)
                                                     .clip(CircleShape)
                                                     .background(
                                                         if (record.resumeCompleted) {
@@ -1283,26 +1348,30 @@ private fun SummaryTabContent(
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = "In/Out ✓/✗ = Checkbox Beranda",
+                        style = MaterialTheme.typography.labelSmall
+                    )
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         Box(
                             modifier = Modifier
-                                .size(9.dp)
+                                .size(8.dp)
                                 .clip(CircleShape)
                                 .background(MaterialTheme.colorScheme.primary)
                         )
-                        Text("Resume Sudah Diisi", style = MaterialTheme.typography.labelSmall)
+                        Text("Resume OK", style = MaterialTheme.typography.labelSmall)
                     }
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         Box(
                             modifier = Modifier
-                                .size(9.dp)
+                                .size(8.dp)
                                 .clip(CircleShape)
                                 .background(MaterialTheme.colorScheme.error)
                         )
-                        Text("Resume Belum Diisi", style = MaterialTheme.typography.labelSmall)
+                        Text("Belum", style = MaterialTheme.typography.labelSmall)
                     }
                 }
             }
@@ -1332,17 +1401,21 @@ private fun SummaryTabContent(
                         Surface(
                             modifier = Modifier.weight(1f),
                             shape = RoundedCornerShape(10.dp),
-                            color = MaterialTheme.colorScheme.primaryContainer
+                            color = if (selectedRecord.clockInCompleted) {
+                                MaterialTheme.colorScheme.primaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.surfaceVariant
+                            }
                         ) {
                             Column(modifier = Modifier.padding(12.dp)) {
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                     Icon(Icons.Default.Schedule, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Text("Clock-in", style = MaterialTheme.typography.labelSmall)
+                                    Text("Clock-in (${selectedRecord.clockInTime.format(timeFormatter)})", style = MaterialTheme.typography.labelSmall)
                                 }
                                 Spacer(modifier = Modifier.height(4.dp))
                                 Text(
-                                    text = selectedRecord.clockInTime.format(timeFormatter),
-                                    style = MaterialTheme.typography.titleLarge,
+                                    text = if (selectedRecord.clockInCompleted) "Sudah Clock-in" else "Belum Clock-in",
+                                    style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.Bold
                                 )
                             }
@@ -1350,17 +1423,21 @@ private fun SummaryTabContent(
                         Surface(
                             modifier = Modifier.weight(1f),
                             shape = RoundedCornerShape(10.dp),
-                            color = MaterialTheme.colorScheme.secondaryContainer
+                            color = if (selectedRecord.clockOutCompleted) {
+                                MaterialTheme.colorScheme.secondaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.surfaceVariant
+                            }
                         ) {
                             Column(modifier = Modifier.padding(12.dp)) {
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                     Icon(Icons.Default.AccessTime, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Text("Clock-out", style = MaterialTheme.typography.labelSmall)
+                                    Text("Clock-out (${selectedRecord.clockOutTime.format(timeFormatter)})", style = MaterialTheme.typography.labelSmall)
                                 }
                                 Spacer(modifier = Modifier.height(4.dp))
                                 Text(
-                                    text = selectedRecord.clockOutTime.format(timeFormatter),
-                                    style = MaterialTheme.typography.titleLarge,
+                                    text = if (selectedRecord.clockOutCompleted) "Sudah Clock-out" else "Belum Clock-out",
+                                    style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.Bold
                                 )
                             }

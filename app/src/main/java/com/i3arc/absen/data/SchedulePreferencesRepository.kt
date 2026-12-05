@@ -33,6 +33,8 @@ class SchedulePreferencesRepository(
         val MANUAL_CLOCK_OUT_HOUR = intPreferencesKey("manual_clock_out_hour")
         val MANUAL_CLOCK_OUT_MINUTE = intPreferencesKey("manual_clock_out_minute")
         val ACTIVE_DAYS = stringSetPreferencesKey("active_days")
+        val CLOCK_IN_COMPLETED_DATE = stringPreferencesKey("clock_in_completed_date")
+        val CLOCK_OUT_COMPLETED_DATE = stringPreferencesKey("clock_out_completed_date")
         val RESUME_COMPLETED_DATE = stringPreferencesKey("resume_completed_date")
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val ACKNOWLEDGED_DISCLAIMER_VERSION = intPreferencesKey("acknowledged_disclaimer_version")
@@ -67,6 +69,8 @@ class SchedulePreferencesRepository(
             }.toSet()
         }
 
+        val ciDoneDate = prefs[Keys.CLOCK_IN_COMPLETED_DATE]
+        val coDoneDate = prefs[Keys.CLOCK_OUT_COMPLETED_DATE]
         val completedDate = prefs[Keys.RESUME_COMPLETED_DATE]
         val themeMode = ThemeMode.fromName(prefs[Keys.THEME_MODE])
         val ackDisclaimerVersion = prefs[Keys.ACKNOWLEDGED_DISCLAIMER_VERSION] ?: 0
@@ -80,6 +84,8 @@ class SchedulePreferencesRepository(
             manualClockOutEnabled = manualEnabled,
             manualClockOutTime = manualOut,
             activeDays = activeDays,
+            clockInCompletedDate = ciDoneDate,
+            clockOutCompletedDate = coDoneDate,
             resumeCompletedDate = completedDate,
             themeMode = themeMode,
             acknowledgedDisclaimerVersionCode = ackDisclaimerVersion,
@@ -92,6 +98,8 @@ class SchedulePreferencesRepository(
         date: LocalDate,
         clockIn: LocalTime,
         clockOut: LocalTime,
+        clockInCompleted: Boolean,
+        clockOutCompleted: Boolean,
         resumeCompleted: Boolean
     ): Set<String> {
         val updated = existing.toMutableMap()
@@ -99,6 +107,8 @@ class SchedulePreferencesRepository(
             date = date,
             clockInTime = clockIn,
             clockOutTime = clockOut,
+            clockInCompleted = clockInCompleted,
+            clockOutCompleted = clockOutCompleted,
             resumeCompleted = resumeCompleted
         )
         return updated.values.map { it.encode() }.toSet()
@@ -107,14 +117,14 @@ class SchedulePreferencesRepository(
     suspend fun syncTodaySnapshot(today: LocalDate): WorkScheduleSettings {
         dataStore.edit { prefs ->
             val current = mapPreferences(prefs)
-            val resumeDone = current.resumeCompletedDate == today.toString() ||
-                (current.dailyRecords[today]?.resumeCompleted == true)
             prefs[Keys.DAILY_RECORDS] = upsertRecordInMap(
                 existing = current.dailyRecords,
                 date = today,
                 clockIn = current.clockInTime,
                 clockOut = current.effectiveClockOutTime,
-                resumeCompleted = resumeDone
+                clockInCompleted = current.isClockInCompletedFor(today),
+                clockOutCompleted = current.isClockOutCompletedFor(today),
+                resumeCompleted = current.isResumeCompletedFor(today)
             )
         }
         return getCurrentSettings()
@@ -137,6 +147,8 @@ class SchedulePreferencesRepository(
                 date = today,
                 clockIn = updated.clockInTime,
                 clockOut = updated.effectiveClockOutTime,
+                clockInCompleted = updated.isClockInCompletedFor(today),
+                clockOutCompleted = updated.isClockOutCompletedFor(today),
                 resumeCompleted = updated.isResumeCompletedFor(today)
             )
         }
@@ -162,6 +174,8 @@ class SchedulePreferencesRepository(
                 date = today,
                 clockIn = updated.clockInTime,
                 clockOut = updated.effectiveClockOutTime,
+                clockInCompleted = updated.isClockInCompletedFor(today),
+                clockOutCompleted = updated.isClockOutCompletedFor(today),
                 resumeCompleted = updated.isResumeCompletedFor(today)
             )
         }
@@ -180,6 +194,8 @@ class SchedulePreferencesRepository(
                 date = today,
                 clockIn = updated.clockInTime,
                 clockOut = updated.effectiveClockOutTime,
+                clockInCompleted = updated.isClockInCompletedFor(today),
+                clockOutCompleted = updated.isClockOutCompletedFor(today),
                 resumeCompleted = updated.isResumeCompletedFor(today)
             )
         }
@@ -203,14 +219,12 @@ class SchedulePreferencesRepository(
         return getCurrentSettings()
     }
 
-    suspend fun setResumeCompletedForDate(date: LocalDate, completed: Boolean): WorkScheduleSettings {
+    suspend fun setClockInCompletedForDate(date: LocalDate, completed: Boolean): WorkScheduleSettings {
         dataStore.edit { prefs ->
             if (completed) {
-                prefs[Keys.RESUME_COMPLETED_DATE] = date.toString()
-            } else {
-                if (prefs[Keys.RESUME_COMPLETED_DATE] == date.toString()) {
-                    prefs.remove(Keys.RESUME_COMPLETED_DATE)
-                }
+                prefs[Keys.CLOCK_IN_COMPLETED_DATE] = date.toString()
+            } else if (prefs[Keys.CLOCK_IN_COMPLETED_DATE] == date.toString()) {
+                prefs.remove(Keys.CLOCK_IN_COMPLETED_DATE)
             }
             val updated = mapPreferences(prefs)
             prefs[Keys.DAILY_RECORDS] = upsertRecordInMap(
@@ -218,6 +232,50 @@ class SchedulePreferencesRepository(
                 date = date,
                 clockIn = updated.clockInTime,
                 clockOut = updated.effectiveClockOutTime,
+                clockInCompleted = completed,
+                clockOutCompleted = updated.isClockOutCompletedFor(date),
+                resumeCompleted = updated.isResumeCompletedFor(date)
+            )
+        }
+        return getCurrentSettings()
+    }
+
+    suspend fun setClockOutCompletedForDate(date: LocalDate, completed: Boolean): WorkScheduleSettings {
+        dataStore.edit { prefs ->
+            if (completed) {
+                prefs[Keys.CLOCK_OUT_COMPLETED_DATE] = date.toString()
+            } else if (prefs[Keys.CLOCK_OUT_COMPLETED_DATE] == date.toString()) {
+                prefs.remove(Keys.CLOCK_OUT_COMPLETED_DATE)
+            }
+            val updated = mapPreferences(prefs)
+            prefs[Keys.DAILY_RECORDS] = upsertRecordInMap(
+                existing = updated.dailyRecords,
+                date = date,
+                clockIn = updated.clockInTime,
+                clockOut = updated.effectiveClockOutTime,
+                clockInCompleted = updated.isClockInCompletedFor(date),
+                clockOutCompleted = completed,
+                resumeCompleted = updated.isResumeCompletedFor(date)
+            )
+        }
+        return getCurrentSettings()
+    }
+
+    suspend fun setResumeCompletedForDate(date: LocalDate, completed: Boolean): WorkScheduleSettings {
+        dataStore.edit { prefs ->
+            if (completed) {
+                prefs[Keys.RESUME_COMPLETED_DATE] = date.toString()
+            } else if (prefs[Keys.RESUME_COMPLETED_DATE] == date.toString()) {
+                prefs.remove(Keys.RESUME_COMPLETED_DATE)
+            }
+            val updated = mapPreferences(prefs)
+            prefs[Keys.DAILY_RECORDS] = upsertRecordInMap(
+                existing = updated.dailyRecords,
+                date = date,
+                clockIn = updated.clockInTime,
+                clockOut = updated.effectiveClockOutTime,
+                clockInCompleted = updated.isClockInCompletedFor(date),
+                clockOutCompleted = updated.isClockOutCompletedFor(date),
                 resumeCompleted = completed
             )
         }
@@ -240,6 +298,14 @@ class SchedulePreferencesRepository(
 
     suspend fun normalizeResumeDateIfNeeded(today: LocalDate): WorkScheduleSettings {
         dataStore.edit { prefs ->
+            val savedCi = prefs[Keys.CLOCK_IN_COMPLETED_DATE]
+            if (savedCi != null && savedCi != today.toString()) {
+                prefs.remove(Keys.CLOCK_IN_COMPLETED_DATE)
+            }
+            val savedCo = prefs[Keys.CLOCK_OUT_COMPLETED_DATE]
+            if (savedCo != null && savedCo != today.toString()) {
+                prefs.remove(Keys.CLOCK_OUT_COMPLETED_DATE)
+            }
             val saved = prefs[Keys.RESUME_COMPLETED_DATE]
             if (saved != null && saved != today.toString()) {
                 prefs.remove(Keys.RESUME_COMPLETED_DATE)

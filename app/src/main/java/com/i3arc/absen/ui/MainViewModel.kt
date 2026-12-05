@@ -1,17 +1,12 @@
 package com.i3arc.absen.ui
 
-import android.app.AlarmManager
 import android.app.Application
-import android.app.PendingIntent
 import android.content.Context
-import android.content.Intent
-import android.os.Build
 import android.os.PowerManager
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.i3arc.absen.BuildConfig
 import com.i3arc.absen.alarm.AlarmSchedulePrecision
-import com.i3arc.absen.alarm.ReminderReceiver
 import com.i3arc.absen.alarm.ReminderScheduler
 import com.i3arc.absen.data.SchedulePreferencesRepository
 import com.i3arc.absen.data.scheduleDataStore
@@ -88,18 +83,23 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             repository.settingsFlow.collect { rawSettings ->
                 val now = ZonedDateTime.now(ZoneId.systemDefault())
                 val today = now.toLocalDate()
-                val normalized = if (rawSettings.resumeCompletedDate != null &&
-                    rawSettings.resumeCompletedDate != today.toString()
-                ) {
+                val needsNormalize =
+                    (rawSettings.clockInCompletedDate != null && rawSettings.clockInCompletedDate != today.toString()) ||
+                        (rawSettings.clockOutCompletedDate != null && rawSettings.clockOutCompletedDate != today.toString()) ||
+                        (rawSettings.resumeCompletedDate != null && rawSettings.resumeCompletedDate != today.toString())
+
+                val normalized = if (needsNormalize) {
                     repository.normalizeResumeDateIfNeeded(today)
                 } else {
                     rawSettings
                 }
 
+                val appContext = getApplication<Application>()
                 val precision = scheduler.syncAllReminders(normalized)
+                DebugNotificationHelper.syncClockInAndClockOutAlarms(appContext, normalized)
+
                 val nextClockIn = WorkScheduleCalculator.nextClockInReminder(now, normalized)
                 val resumeSlots = WorkScheduleCalculator.upcomingResumeSlotsForDate(today, now, normalized)
-                val appContext = getApplication<Application>()
                 val hasNotif = NotificationHelper.hasNotificationPermission(appContext)
                 val hasLoc = hasLocationPermission(appContext)
                 val canExact = scheduler.canScheduleExactAlarms()
@@ -146,6 +146,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             val normalized = repository.normalizeResumeDateIfNeeded(today)
             val precision = scheduler.syncAllReminders(normalized)
+            DebugNotificationHelper.syncClockInAndClockOutAlarms(context, normalized)
             val nextClockIn = WorkScheduleCalculator.nextClockInReminder(now, normalized)
             val resumeSlots = WorkScheduleCalculator.upcomingResumeSlotsForDate(today, now, normalized)
             val shouldShowDisclaimer = normalized.acknowledgedDisclaimerVersionCode != BuildConfig.VERSION_CODE
@@ -386,6 +387,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun onDayToggled(day: DayOfWeek) {
         viewModelScope.launch {
             repository.toggleActiveDay(day)
+        }
+    }
+
+    fun onClockInCompletedChanged(completed: Boolean) {
+        val today = LocalDate.now(ZoneId.systemDefault())
+        viewModelScope.launch {
+            val updated = repository.setClockInCompletedForDate(today, completed)
+            DebugNotificationHelper.syncClockInAndClockOutAlarms(getApplication<Application>(), updated)
+        }
+    }
+
+    fun onClockOutCompletedChanged(completed: Boolean) {
+        val today = LocalDate.now(ZoneId.systemDefault())
+        viewModelScope.launch {
+            val updated = repository.setClockOutCompletedForDate(today, completed)
+            DebugNotificationHelper.syncClockInAndClockOutAlarms(getApplication<Application>(), updated)
         }
     }
 
