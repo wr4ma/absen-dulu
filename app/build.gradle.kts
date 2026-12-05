@@ -116,3 +116,11 @@ dependencies {
     testImplementation("org.robolectric:robolectric:4.14.1")
     testImplementation("androidx.compose.ui:ui-test-junit4")
 }
+tasks.matching { it.name == "preBuild" }.configureEach {
+    doFirst {
+        val legacyPng = file("src/main/res/drawable/ic_launcher_foreground.png")
+        if (legacyPng.exists()) {
+            legacyPng.delete()
+        }
+    }
+}
