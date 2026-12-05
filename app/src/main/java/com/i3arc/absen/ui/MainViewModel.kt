@@ -20,6 +20,7 @@ import com.i3arc.absen.domain.WorkScheduleSettings
 import com.i3arc.absen.notification.NotificationHelper
 import com.i3arc.absen.ui.webview.hasLocationPermission
 import com.i3arc.absen.update.AppReleaseInfo
+import com.i3arc.absen.update.AppRemoteAccessStatus
 import com.i3arc.absen.update.AppUpdateManager
 import com.i3arc.absen.update.UpdateCheckResult
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -56,6 +57,10 @@ data class MainUiState(
     val showProfileSetupDialog: Boolean = false,
     val showEditProfileDialog: Boolean = false,
     val showBpoidRequiresMyRobinDialog: Boolean = false,
+    val isCheckingAppStatus: Boolean = false,
+    val isAppTemporarilyClosed: Boolean = false,
+    val appClosedTitle: String = AppUpdateManager.DEFAULT_CLOSED_TITLE,
+    val appClosedMessage: String = AppUpdateManager.DEFAULT_CLOSED_MESSAGE,
     val isCheckingUpdate: Boolean = false,
     val availableUpdate: AppReleaseInfo? = null,
     val showUpdateDialog: Boolean = false,
@@ -82,6 +87,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     init {
         refreshPermissionsAndDate()
+        checkAppRemoteStatus()
         checkForAppUpdate(silent = true)
         viewModelScope.launch {
             repository.settingsFlow.collect { rawSettings ->
@@ -263,6 +269,30 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun onThemeModeSelected(mode: ThemeMode) {
         viewModelScope.launch {
             repository.updateThemeMode(mode)
+        }
+    }
+
+    fun checkAppRemoteStatus() {
+        if (_uiState.value.isCheckingAppStatus) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isCheckingAppStatus = true) }
+            val result = updateManager.checkAppRemoteAccessStatus()
+            result.fold(
+                onSuccess = { status: AppRemoteAccessStatus ->
+                    _uiState.update { state ->
+                        state.copy(
+                            isCheckingAppStatus = false,
+                            isAppTemporarilyClosed = status.isClosed,
+                            appClosedTitle = status.title,
+                            appClosedMessage = status.message,
+                            activeWebDestination = if (status.isClosed) null else state.activeWebDestination
+                        )
+                    }
+                },
+                onFailure = {
+                    _uiState.update { it.copy(isCheckingAppStatus = false) }
+                }
+            )
         }
     }
 

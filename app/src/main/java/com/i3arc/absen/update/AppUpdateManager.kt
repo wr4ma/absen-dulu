@@ -22,6 +22,12 @@ data class AppReleaseInfo(
     val changelog: String
 )
 
+data class AppRemoteAccessStatus(
+    val isClosed: Boolean,
+    val title: String,
+    val message: String
+)
+
 sealed interface UpdateCheckResult {
     data class UpdateAvailable(val release: AppReleaseInfo) : UpdateCheckResult
     data object UpToDate : UpdateCheckResult
@@ -33,8 +39,86 @@ class AppUpdateManager(private val context: Context) {
     companion object {
         const val VERSION_JSON_URL =
             "https://raw.githubusercontent.com/wr4ma/absen-dulu/main/released/version.json"
+        const val APP_STATUS_JSON_URL =
+            "https://raw.githubusercontent.com/wr4ma/absen-dulu/main/released/app-status.json"
         const val DEFAULT_APK_URL =
             "https://raw.githubusercontent.com/wr4ma/absen-dulu/main/released/app-debug.apk"
+        const val DEFAULT_CLOSED_TITLE = "Aplikasi Ditutup Sementara"
+        const val DEFAULT_CLOSED_MESSAGE =
+            "Aplikasi sedang ditutup sementara untuk pemeliharaan atau penyesuaian operasional. Silakan coba beberapa saat lagi."
+    }
+
+    private fun parseClosedStatusFromJson(json: JSONObject): AppRemoteAccessStatus? {
+        val explicitlyClosed = when {
+            json.has("appClosed") -> json.optBoolean("appClosed", false)
+            json.has("isClosed") -> json.optBoolean("isClosed", false)
+            json.has("maintenance") -> json.optBoolean("maintenance", false)
+            json.has("appOpen") -> !json.optBoolean("appOpen", true)
+            json.has("enabled") -> !json.optBoolean("enabled", true)
+            json.has("status") -> {
+                val raw = json.optString("status", "").trim().lowercase()
+                raw == "closed" || raw == "off" || raw == "maintenance" || raw == "disabled"
+            }
+            else -> return null
+        }
+        val title = json.optString("closedTitle", json.optString("title", DEFAULT_CLOSED_TITLE))
+            .ifBlank { DEFAULT_CLOSED_TITLE }
+        val message = json.optString("closedMessage", json.optString("message", DEFAULT_CLOSED_MESSAGE))
+            .ifBlank { DEFAULT_CLOSED_MESSAGE }
+        return AppRemoteAccessStatus(
+            isClosed = explicitlyClosed,
+            title = title,
+            message = message
+        )
+    }
+
+    suspend fun checkAppRemoteAccessStatus(): Result<AppRemoteAccessStatus> = withContext(Dispatchers.IO) {
+        runCatching {
+            // 1. Cek file dedicated released/app-status.json terlebih dahulu
+            val statusUrl = "$APP_STATUS_JSON_URL?t=${System.currentTimeMillis()}"
+            val statusConn = (URL(statusUrl).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 10_000
+                readTimeout = 10_000
+                useCaches = false
+                setRequestProperty("Cache-Control", "no-cache")
+            }
+            try {
+                if (statusConn.responseCode in 200..299) {
+                    val body = statusConn.inputStream.bufferedReader().use { it.readText() }
+                    val json = JSONObject(body)
+                    parseClosedStatusFromJson(json)?.let { return@runCatching it }
+                }
+            } finally {
+                statusConn.disconnect()
+            }
+
+            // 2. Fallback: cek flag opsional di dalam released/version.json jika app-status.json belum ada
+            val versionUrl = "$VERSION_JSON_URL?t=${System.currentTimeMillis()}"
+            val versionConn = (URL(versionUrl).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 10_000
+                readTimeout = 10_000
+                useCaches = false
+                setRequestProperty("Cache-Control", "no-cache")
+            }
+            try {
+                if (versionConn.responseCode in 200..299) {
+                    val body = versionConn.inputStream.bufferedReader().use { it.readText() }
+                    val json = JSONObject(body)
+                    parseClosedStatusFromJson(json)?.let { return@runCatching it }
+                }
+            } finally {
+                versionConn.disconnect()
+            }
+
+            // Default terbuka bila file status belum dibuat / gagal dijangkau
+            AppRemoteAccessStatus(
+                isClosed = false,
+                title = DEFAULT_CLOSED_TITLE,
+                message = DEFAULT_CLOSED_MESSAGE
+            )
+        }
     }
 
     suspend fun checkForUpdate(): UpdateCheckResult = withContext(Dispatchers.IO) {

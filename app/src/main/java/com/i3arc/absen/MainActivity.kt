@@ -13,6 +13,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.i3arc.absen.domain.ThemeMode
+import com.i3arc.absen.ui.AppTemporarilyClosedScreen
 import com.i3arc.absen.ui.HomeScreen
 import com.i3arc.absen.ui.MainViewModel
 import com.i3arc.absen.ui.theme.AbsenDuluAhTheme
@@ -51,7 +52,15 @@ class MainActivity : ComponentActivity() {
                 }
 
                 val activeDestination = uiState.activeWebDestination
-                if (activeDestination != null) {
+                if (uiState.isAppTemporarilyClosed) {
+                    AppTemporarilyClosedScreen(
+                        title = uiState.appClosedTitle,
+                        message = uiState.appClosedMessage,
+                        isChecking = uiState.isCheckingAppStatus,
+                        onRetryCheck = viewModel::checkAppRemoteStatus,
+                        onExitApp = { finishAffinity() }
+                    )
+                } else if (activeDestination != null) {
                     ServiceWebViewScreen(
                         destination = activeDestination,
                         onMyRobinSessionDetected = viewModel::onMarkMyRobinLoggedIn,
@@ -125,5 +134,6 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         viewModel.refreshPermissionsAndDate()
+        viewModel.checkAppRemoteStatus()
     }
 }
