@@ -74,6 +74,9 @@ class MainActivity : ComponentActivity() {
                         onChangeSummaryMonth = viewModel::onChangeSummaryMonth,
                         onSelectSummaryDate = viewModel::onSelectSummaryDate,
                         onAcknowledgeDisclaimer = viewModel::onAcknowledgeDisclaimer,
+                        onToggleDebugMode = viewModel::onToggleDebugModeSwitch,
+                        onDismissDebugPasswordDialog = viewModel::onDismissDebugPasswordDialog,
+                        onVerifyDebugPassword = viewModel::onVerifyDebugPassword,
                         onDebugTriggerClockInAlarm = viewModel::onDebugTriggerClockInAlarmTest,
                         onDebugTriggerClockOutAlarm = viewModel::onDebugTriggerClockOutAlarmTest,
                         onDebugTrigger5SecondHomeClockInNotification = {

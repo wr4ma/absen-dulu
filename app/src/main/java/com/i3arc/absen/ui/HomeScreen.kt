@@ -47,6 +47,8 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Key
+import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.LightMode
@@ -121,6 +123,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -162,6 +165,9 @@ fun HomeScreen(
     onChangeSummaryMonth: (YearMonth) -> Unit = {},
     onSelectSummaryDate: (LocalDate) -> Unit = {},
     onAcknowledgeDisclaimer: () -> Unit = {},
+    onToggleDebugMode: (Boolean) -> Unit = {},
+    onDismissDebugPasswordDialog: () -> Unit = {},
+    onVerifyDebugPassword: (String) -> Unit = {},
     onDebugTriggerClockInAlarm: () -> Unit = {},
     onDebugTriggerClockOutAlarm: () -> Unit = {},
     onDebugTrigger5SecondHomeClockInNotification: () -> Unit = {},
@@ -565,7 +571,7 @@ fun HomeScreen(
                         }
                     }
 
-                    // Grup 2: Debug Alarm Clock-in & Clock-out
+                    // Grup 2: Debug Mode Switch (Terkunci Password) & Panel Debug Saat Aktif
                     Surface(
                         shape = RoundedCornerShape(12.dp),
                         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
@@ -573,58 +579,98 @@ fun HomeScreen(
                     ) {
                         Column(
                             modifier = Modifier.padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Text(
-                                text = "Debug Alarm",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                text = "Menguji jalur alarm 1 layar yang sama dengan jadwal asli (-10m clock-in & +5m clock-out).",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-
-                            OutlinedButton(
-                                onClick = onDebugTriggerClockInAlarm,
+                            Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("debug_clock_in_alarm_button")
+                                    .clickable { onToggleDebugMode(!uiState.isDebugModeUnlocked) },
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
                             ) {
-                                Icon(Icons.Default.Alarm, contentDescription = null)
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text("Test Alarm Clock-in")
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.BugReport,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary
+                                    )
+                                    Column {
+                                        Text(
+                                            text = "Debug Mode",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        Text(
+                                            text = if (uiState.isDebugModeUnlocked) {
+                                                "Aktif • Menu pengujian alarm ditampilkan"
+                                            } else {
+                                                "Nonaktif • Memerlukan password untuk mengaktifkan"
+                                            },
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                                Switch(
+                                    checked = uiState.isDebugModeUnlocked,
+                                    onCheckedChange = { onToggleDebugMode(it) },
+                                    modifier = Modifier.testTag("debug_mode_switch")
+                                )
                             }
 
-                            OutlinedButton(
-                                onClick = onDebugTriggerClockOutAlarm,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("debug_clock_out_alarm_button")
-                            ) {
-                                Icon(Icons.Default.NotificationsActive, contentDescription = null)
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text("Test Alarm Clock-out")
-                            }
+                            if (uiState.isDebugModeUnlocked) {
+                                HorizontalDivider()
+                                Text(
+                                    text = "Menguji jalur alarm 1 layar yang sama dengan jadwal asli (-10m clock-in & +5m clock-out).",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
 
-                            OutlinedButton(
-                                onClick = onDebugTrigger5SecondHomeClockInNotification,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("debug_5s_home_notification_button")
-                            ) {
-                                Icon(Icons.Default.BugReport, contentDescription = null)
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text("Ke Home & Alarm Clock-in 5 Detik")
+                                OutlinedButton(
+                                    onClick = onDebugTriggerClockInAlarm,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("debug_clock_in_alarm_button")
+                                ) {
+                                    Icon(Icons.Default.Alarm, contentDescription = null)
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text("Test Alarm Clock-in")
+                                }
+
+                                OutlinedButton(
+                                    onClick = onDebugTriggerClockOutAlarm,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("debug_clock_out_alarm_button")
+                                ) {
+                                    Icon(Icons.Default.NotificationsActive, contentDescription = null)
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text("Test Alarm Clock-out")
+                                }
+
+                                OutlinedButton(
+                                    onClick = onDebugTrigger5SecondHomeClockInNotification,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("debug_5s_home_notification_button")
+                                ) {
+                                    Icon(Icons.Default.BugReport, contentDescription = null)
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text("Ke Home & Alarm Clock-in 5 Detik")
+                                }
                             }
                         }
                     }
 
-                    // Grup 3: Update, Reset, & Info Developer
+                    // Grup 3: Update & Reset Pengaturan
                     Surface(
                         shape = RoundedCornerShape(12.dp),
                         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
@@ -686,21 +732,88 @@ fun HomeScreen(
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text("Reset Pengaturan")
                             }
-
-                            HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
-
-                            Text(
-                                text = "Developer: wr4ma (v${BuildConfig.VERSION_NAME})\nGitHub: https://github.com/wr4ma/absen-dulu",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
                         }
                     }
+
+                    // Grup 4: Detail Developer Kompleks & Tautan Sosial
+                    DeveloperDetailCard(
+                        versionName = BuildConfig.VERSION_NAME
+                    )
                 }
             },
             confirmButton = {
                 TextButton(onClick = onDismissSettings) {
                     Text("Tutup")
+                }
+            }
+        )
+    }
+
+    if (uiState.showDebugPasswordDialog) {
+        var passwordInput by remember { mutableStateOf("") }
+        AlertDialog(
+            containerColor = MaterialTheme.colorScheme.surface,
+            titleContentColor = MaterialTheme.colorScheme.onSurface,
+            textContentColor = MaterialTheme.colorScheme.onSurface,
+            onDismissRequest = onDismissDebugPasswordDialog,
+            title = {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Key,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                    Text(
+                        text = "Akses Debug Mode",
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "Masukkan password developer untuk mengaktifkan Debug Mode.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    OutlinedTextField(
+                        value = passwordInput,
+                        onValueChange = { passwordInput = it },
+                        label = { Text("Password Debug") },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("debug_password_input")
+                    )
+                    uiState.debugPasswordError?.let { errMsg ->
+                        Text(
+                            text = errMsg,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = { onVerifyDebugPassword(passwordInput) },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("debug_password_confirm_button")
+                ) {
+                    Text("Aktifkan")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = onDismissDebugPasswordDialog,
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                ) {
+                    Text("Batal")
                 }
             }
         )
@@ -2339,5 +2452,257 @@ fun AppTemporarilyClosedScreen(
                 }
             }
         }
+    }
+}
+
+
+@Composable
+private fun DeveloperDetailCard(
+    versionName: String
+) {
+    val context = LocalContext.current
+    val githubAvatarUrl = "https://github.com/wr4ma.png"
+    var devBitmap by remember(githubAvatarUrl) { mutableStateOf<ImageBitmap?>(null) }
+
+    LaunchedEffect(githubAvatarUrl) {
+        devBitmap = withContext(Dispatchers.IO) {
+            runCatching {
+                val conn = (URL(githubAvatarUrl).openConnection() as java.net.HttpURLConnection).apply {
+                    instanceFollowRedirects = true
+                    connectTimeout = 6000
+                    readTimeout = 6000
+                    setRequestProperty("User-Agent", "absen-dulu-app")
+                }
+                try {
+                    if (conn.responseCode in 200..299) {
+                        conn.inputStream.use { stream ->
+                            BitmapFactory.decodeStream(stream)?.asImageBitmap()
+                        }
+                    } else {
+                        null
+                    }
+                } finally {
+                    conn.disconnect()
+                }
+            }.getOrNull()
+        }
+    }
+
+    fun openExternalUrl(url: String) {
+        runCatching {
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+        }
+    }
+
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("developer_detail_card")
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                // Kolom kiri: Foto profil bulat
+                Box(
+                    modifier = Modifier
+                        .size(72.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primaryContainer),
+                    contentAlignment = Alignment.Center
+                ) {
+                    val bmp = devBitmap
+                    if (bmp != null) {
+                        Image(
+                            bitmap = bmp,
+                            contentDescription = "Foto Profil Developer Wil (wr4ma)",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    } else {
+                        DefaultProfileAvatarGraphic(modifier = Modifier.fillMaxSize())
+                    }
+                }
+
+                // Kolom kanan: Nama, Website (dapat diklik), & Icon IG + GitHub
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        text = "Wil (wr4ma)",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .clickable { openExternalUrl("https://wr4ma.my.id") }
+                            .padding(vertical = 2.dp)
+                            .testTag("developer_website_link")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Language,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Text(
+                            text = "wr4ma.my.id",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.padding(top = 2.dp)
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clickable { openExternalUrl("https://www.instagram.com/wr4ma") }
+                                .testTag("developer_instagram_button")
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                InstagramGlyphIcon(
+                                    tint = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.size(19.dp)
+                                )
+                            }
+                        }
+
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clickable { openExternalUrl("https://github.com/wr4ma") }
+                                .testTag("developer_github_button")
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                GitHubGlyphIcon(
+                                    tint = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.size(19.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "IG: wr4ma • GitHub: wr4ma",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    text = "v$versionName",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun InstagramGlyphIcon(
+    tint: Color,
+    modifier: Modifier = Modifier
+) {
+    Canvas(modifier = modifier) {
+        val stroke = size.minDimension * 0.11f
+        val corner = androidx.compose.ui.geometry.CornerRadius(size.minDimension * 0.27f, size.minDimension * 0.27f)
+        drawRoundRect(
+            color = tint,
+            topLeft = androidx.compose.ui.geometry.Offset(stroke / 2f, stroke / 2f),
+            size = androidx.compose.ui.geometry.Size(size.width - stroke, size.height - stroke),
+            cornerRadius = corner,
+            style = androidx.compose.ui.graphics.drawscope.Stroke(width = stroke)
+        )
+        drawCircle(
+            color = tint,
+            radius = size.minDimension * 0.22f,
+            center = center,
+            style = androidx.compose.ui.graphics.drawscope.Stroke(width = stroke)
+        )
+        drawCircle(
+            color = tint,
+            radius = size.minDimension * 0.065f,
+            center = androidx.compose.ui.geometry.Offset(size.width * 0.73f, size.height * 0.27f)
+        )
+    }
+}
+
+@Composable
+private fun GitHubGlyphIcon(
+    tint: Color,
+    modifier: Modifier = Modifier
+) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val path = androidx.compose.ui.graphics.Path().apply {
+            moveTo(w * 0.50f, h * 0.06f)
+            cubicTo(w * 0.25f, h * 0.06f, w * 0.05f, h * 0.26f, w * 0.05f, h * 0.51f)
+            cubicTo(w * 0.05f, h * 0.71f, w * 0.18f, h * 0.88f, w * 0.36f, h * 0.94f)
+            cubicTo(w * 0.39f, h * 0.94f, w * 0.40f, h * 0.92f, w * 0.40f, h * 0.90f)
+            lineTo(w * 0.40f, h * 0.82f)
+            cubicTo(w * 0.27f, h * 0.85f, w * 0.24f, h * 0.76f, w * 0.24f, h * 0.76f)
+            cubicTo(w * 0.22f, h * 0.71f, w * 0.19f, h * 0.69f, w * 0.19f, h * 0.69f)
+            cubicTo(w * 0.15f, h * 0.66f, w * 0.19f, h * 0.66f, w * 0.19f, h * 0.66f)
+            cubicTo(w * 0.24f, h * 0.66f, w * 0.26f, h * 0.71f, w * 0.26f, h * 0.71f)
+            cubicTo(w * 0.30f, h * 0.78f, w * 0.37f, h * 0.76f, w * 0.40f, h * 0.74f)
+            cubicTo(w * 0.40f, h * 0.71f, w * 0.42f, h * 0.69f, w * 0.43f, h * 0.68f)
+            cubicTo(w * 0.33f, h * 0.67f, w * 0.22f, h * 0.63f, w * 0.22f, h * 0.45f)
+            cubicTo(w * 0.22f, h * 0.40f, w * 0.24f, h * 0.36f, w * 0.27f, h * 0.33f)
+            cubicTo(w * 0.26f, h * 0.32f, w * 0.25f, h * 0.27f, w * 0.27f, h * 0.21f)
+            cubicTo(w * 0.27f, h * 0.21f, w * 0.31f, h * 0.20f, w * 0.40f, h * 0.26f)
+            cubicTo(w * 0.43f, h * 0.25f, w * 0.47f, h * 0.25f, w * 0.50f, h * 0.25f)
+            cubicTo(w * 0.53f, h * 0.25f, w * 0.57f, h * 0.25f, w * 0.60f, h * 0.26f)
+            cubicTo(w * 0.69f, h * 0.20f, w * 0.73f, h * 0.21f, w * 0.73f, h * 0.21f)
+            cubicTo(w * 0.75f, h * 0.27f, w * 0.74f, h * 0.32f, w * 0.73f, h * 0.33f)
+            cubicTo(w * 0.76f, h * 0.36f, w * 0.78f, h * 0.40f, w * 0.78f, h * 0.45f)
+            cubicTo(w * 0.78f, h * 0.63f, w * 0.67f, h * 0.67f, w * 0.57f, h * 0.68f)
+            cubicTo(w * 0.59f, h * 0.69f, w * 0.60f, h * 0.72f, w * 0.60f, h * 0.76f)
+            lineTo(w * 0.60f, h * 0.90f)
+            cubicTo(w * 0.60f, h * 0.92f, w * 0.61f, h * 0.94f, w * 0.64f, h * 0.94f)
+            cubicTo(w * 0.82f, h * 0.88f, w * 0.95f, h * 0.71f, w * 0.95f, h * 0.51f)
+            cubicTo(w * 0.95f, h * 0.26f, w * 0.75f, h * 0.06f, w * 0.50f, h * 0.06f)
+            close()
+        }
+        drawPath(path = path, color = tint)
     }
 }

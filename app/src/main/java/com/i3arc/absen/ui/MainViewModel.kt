@@ -29,6 +29,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.io.File
+import java.security.MessageDigest
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalTime
@@ -57,6 +58,9 @@ data class MainUiState(
     val showProfileSetupDialog: Boolean = false,
     val showEditProfileDialog: Boolean = false,
     val showBpoidRequiresMyRobinDialog: Boolean = false,
+    val isDebugModeUnlocked: Boolean = false,
+    val showDebugPasswordDialog: Boolean = false,
+    val debugPasswordError: String? = null,
     val isCheckingAppStatus: Boolean = false,
     val isAppTemporarilyClosed: Boolean = false,
     val appClosedTitle: String = AppUpdateManager.DEFAULT_CLOSED_TITLE,
@@ -208,6 +212,58 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             repository.acknowledgeDisclaimer(BuildConfig.VERSION_CODE)
             _uiState.update { it.copy(showDisclaimerDialog = false) }
+        }
+    }
+
+    private fun sha256Hex(input: String): String {
+        val digest = MessageDigest.getInstance("SHA-256").digest(input.toByteArray(Charsets.UTF_8))
+        return digest.joinToString("") { "%02x".format(it) }
+    }
+
+    fun onToggleDebugModeSwitch(enabled: Boolean) {
+        if (enabled) {
+            _uiState.update {
+                it.copy(
+                    showDebugPasswordDialog = true,
+                    debugPasswordError = null
+                )
+            }
+        } else {
+            _uiState.update {
+                it.copy(
+                    isDebugModeUnlocked = false,
+                    showDebugPasswordDialog = false,
+                    debugPasswordError = null
+                )
+            }
+        }
+    }
+
+    fun onDismissDebugPasswordDialog() {
+        _uiState.update {
+            it.copy(
+                showDebugPasswordDialog = false,
+                debugPasswordError = null
+            )
+        }
+    }
+
+    fun onVerifyDebugPassword(inputPassword: String) {
+        val expectedHash = "654ecce802c1347961a3a2f9485411c5e5d115dc7f2a810d5b16240a9a194a54"
+        if (sha256Hex(inputPassword.trim()) == expectedHash) {
+            _uiState.update {
+                it.copy(
+                    isDebugModeUnlocked = true,
+                    showDebugPasswordDialog = false,
+                    debugPasswordError = null
+                )
+            }
+        } else {
+            _uiState.update {
+                it.copy(
+                    debugPasswordError = "Password salah. Debug mode tetap nonaktif."
+                )
+            }
         }
     }
 
