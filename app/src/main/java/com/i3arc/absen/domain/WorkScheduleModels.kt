@@ -127,6 +127,7 @@ data class WorkScheduleSettings(
     val manualClockOutTime: LocalTime = DEFAULT_CLOCK_IN.plusHours(9).plusMinutes(30),
     val activeDays: Set<DayOfWeek> = DayOfWeek.entries.toSet(),
     val clockInCompletedDate: String? = null,
+    val clockInCheckedAtMillis: Long? = null,
     val clockOutCompletedDate: String? = null,
     val resumeCompletedDate: String? = null,
     val myRobinLoggedInDate: String? = null,

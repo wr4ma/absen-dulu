@@ -167,9 +167,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val resumeSlots = WorkScheduleCalculator.upcomingResumeSlotsForDate(today, now, normalized)
             val shouldShowDisclaimer = normalized.acknowledgedDisclaimerVersionCode != BuildConfig.VERSION_CODE
 
-            if (today.dayOfWeek in normalized.activeDays && !normalized.isResumeCompletedFor(today)) {
-                DebugNotificationHelper.showResumeAlarmNow(context, normalized)
-            }
 
             _uiState.update { state ->
                 state.copy(

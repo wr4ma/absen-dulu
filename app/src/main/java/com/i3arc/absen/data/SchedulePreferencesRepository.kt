@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -34,6 +35,7 @@ class SchedulePreferencesRepository(
         val MANUAL_CLOCK_OUT_MINUTE = intPreferencesKey("manual_clock_out_minute")
         val ACTIVE_DAYS = stringSetPreferencesKey("active_days")
         val CLOCK_IN_COMPLETED_DATE = stringPreferencesKey("clock_in_completed_date")
+        val CLOCK_IN_CHECKED_AT_MILLIS = longPreferencesKey("clock_in_checked_at_millis")
         val CLOCK_OUT_COMPLETED_DATE = stringPreferencesKey("clock_out_completed_date")
         val RESUME_COMPLETED_DATE = stringPreferencesKey("resume_completed_date")
         val MYROBIN_LOGGED_IN_DATE = stringPreferencesKey("myrobin_logged_in_date")
@@ -91,6 +93,7 @@ class SchedulePreferencesRepository(
             manualClockOutTime = manualOut,
             activeDays = activeDays,
             clockInCompletedDate = ciDoneDate,
+            clockInCheckedAtMillis = prefs[Keys.CLOCK_IN_CHECKED_AT_MILLIS],
             clockOutCompletedDate = coDoneDate,
             resumeCompletedDate = completedDate,
             myRobinLoggedInDate = prefs[Keys.MYROBIN_LOGGED_IN_DATE],
@@ -236,8 +239,12 @@ class SchedulePreferencesRepository(
         dataStore.edit { prefs ->
             if (completed) {
                 prefs[Keys.CLOCK_IN_COMPLETED_DATE] = date.toString()
-            } else if (prefs[Keys.CLOCK_IN_COMPLETED_DATE] == date.toString()) {
-                prefs.remove(Keys.CLOCK_IN_COMPLETED_DATE)
+                prefs[Keys.CLOCK_IN_CHECKED_AT_MILLIS] = System.currentTimeMillis()
+            } else {
+                if (prefs[Keys.CLOCK_IN_COMPLETED_DATE] == date.toString()) {
+                    prefs.remove(Keys.CLOCK_IN_COMPLETED_DATE)
+                }
+                prefs.remove(Keys.CLOCK_IN_CHECKED_AT_MILLIS)
             }
             val updated = mapPreferences(prefs)
             prefs[Keys.DAILY_RECORDS] = upsertRecordInMap(
@@ -314,6 +321,7 @@ class SchedulePreferencesRepository(
             val savedCi = prefs[Keys.CLOCK_IN_COMPLETED_DATE]
             if (savedCi != null && savedCi != today.toString()) {
                 prefs.remove(Keys.CLOCK_IN_COMPLETED_DATE)
+                prefs.remove(Keys.CLOCK_IN_CHECKED_AT_MILLIS)
             }
             val savedCo = prefs[Keys.CLOCK_OUT_COMPLETED_DATE]
             if (savedCo != null && savedCo != today.toString()) {
@@ -375,6 +383,7 @@ class SchedulePreferencesRepository(
         val current = getCurrentSettings()
         dataStore.edit { prefs ->
             prefs.clear()
+            prefs.remove(Keys.CLOCK_IN_CHECKED_AT_MILLIS)
             if (current.acknowledgedDisclaimerVersionCode > 0) {
                 prefs[Keys.ACKNOWLEDGED_DISCLAIMER_VERSION] = current.acknowledgedDisclaimerVersionCode
             }

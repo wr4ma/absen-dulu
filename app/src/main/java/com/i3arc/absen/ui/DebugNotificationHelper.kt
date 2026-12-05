@@ -37,6 +37,9 @@ private const val REQ_CLOCK_IN_ALARM = 9992
 private const val REQ_CLOCK_OUT_ALARM = 9993
 private const val REQ_RESUME_ALARM = 9994
 
+private const val TWO_HOURS_MILLIS = 2L * 60L * 60_000L
+private const val THIRTY_MINUTES_MILLIS = 30L * 60_000L
+
 class DebugFiveSecondClockInReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val pendingResult = goAsync()
@@ -58,14 +61,23 @@ class DebugFiveSecondClockInReceiver : BroadcastReceiver() {
                 )
             }
             "resume" -> {
-                DebugNotificationHelper.triggerFullScreenAlarm(
-                    context = context,
-                    notificationId = RESUME_ALARM_ID,
-                    alarmType = "resume",
-                    targetTime = formattedTime,
-                    title = "Alarm Resume Harian ($formattedTime)",
-                    body = "Waktunya mengisi resume harian. Centang 'Resume harian sudah diisi' setelah selesai."
-                )
+                val currentSettings = DebugNotificationHelper.currentSettings()
+                val today = LocalDate.now(ZoneId.systemDefault())
+                if (currentSettings != null &&
+                    today.dayOfWeek in currentSettings.activeDays &&
+                    currentSettings.isClockInCompletedFor(today) &&
+                    !currentSettings.isResumeCompletedFor(today)
+                ) {
+                    val nowLabel = LocalTime.now(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("HH:mm"))
+                    DebugNotificationHelper.triggerFullScreenAlarm(
+                        context = context,
+                        notificationId = RESUME_ALARM_ID,
+                        alarmType = "resume",
+                        targetTime = nowLabel,
+                        title = "Alarm Resume Harian ($nowLabel)",
+                        body = "Sudah 2 jam sejak ceklis clock-in. Jangan lupa isi resume harian Anda lalu centang 'Resume harian sudah diisi'."
+                    )
+                }
             }
             else -> {
                 DebugNotificationHelper.triggerFullScreenAlarm(
@@ -80,7 +92,7 @@ class DebugFiveSecondClockInReceiver : BroadcastReceiver() {
         }
 
         if (!isDebug) {
-            DebugNotificationHelper.rescheduleNextThirtyMinuteIfUnchecked(context, type)
+            DebugNotificationHelper.rescheduleFollowUpIfUnchecked(context, type)
         }
 
         Handler(Looper.getMainLooper()).postDelayed({
@@ -93,6 +105,8 @@ object DebugNotificationHelper {
 
     @Volatile
     private var latestSettings: WorkScheduleSettings? = null
+
+    fun currentSettings(): WorkScheduleSettings? = latestSettings
 
     fun canDrawOverlays(context: Context): Boolean {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
@@ -202,7 +216,7 @@ object DebugNotificationHelper {
             alarmType = "resume",
             targetTime = nowTime,
             title = "Alarm Resume Harian ($nowTime)",
-            body = "Jangan lupa isi resume harian Anda. Centang 'Resume harian sudah diisi' setelah selesai."
+            body = "Sudah 2 jam sejak ceklis clock-in. Jangan lupa isi resume harian Anda lalu centang 'Resume harian sudah diisi'."
         )
     }
 
@@ -258,14 +272,13 @@ object DebugNotificationHelper {
         }, 5_000L)
     }
 
-    fun rescheduleNextThirtyMinuteIfUnchecked(context: Context, alarmType: String) {
+    fun rescheduleFollowUpIfUnchecked(context: Context, alarmType: String) {
         val settings = latestSettings ?: return
         val zone = ZoneId.systemDefault()
         val now = ZonedDateTime.now(zone)
         val today = now.toLocalDate()
         if (today.dayOfWeek !in settings.activeDays) return
 
-        val nextMillis = System.currentTimeMillis() + 30L * 60_000L
         when (alarmType) {
             "clock_in" -> {
                 if (!settings.isClockInCompletedFor(today)) {
@@ -275,7 +288,12 @@ object DebugNotificationHelper {
                         putExtra("extra_hour", settings.clockInTime.hour)
                         putExtra("extra_minute", settings.clockInTime.minute)
                     }
-                    scheduleExactOrIdle(context, REQ_CLOCK_IN_ALARM, intent, nextMillis)
+                    scheduleExactOrIdle(
+                        context = context,
+                        requestCode = REQ_CLOCK_IN_ALARM,
+                        intent = intent,
+                        triggerAtMillis = System.currentTimeMillis() + THIRTY_MINUTES_MILLIS
+                    )
                 }
             }
             "clock_out" -> {
@@ -286,18 +304,28 @@ object DebugNotificationHelper {
                         putExtra("extra_hour", settings.effectiveClockOutTime.hour)
                         putExtra("extra_minute", settings.effectiveClockOutTime.minute)
                     }
-                    scheduleExactOrIdle(context, REQ_CLOCK_OUT_ALARM, intent, nextMillis)
+                    scheduleExactOrIdle(
+                        context = context,
+                        requestCode = REQ_CLOCK_OUT_ALARM,
+                        intent = intent,
+                        triggerAtMillis = System.currentTimeMillis() + THIRTY_MINUTES_MILLIS
+                    )
                 }
             }
             "resume" -> {
-                if (!settings.isResumeCompletedFor(today)) {
+                if (settings.isClockInCompletedFor(today) && !settings.isResumeCompletedFor(today)) {
                     val intent = Intent(context, DebugFiveSecondClockInReceiver::class.java).apply {
                         putExtra("alarm_type", "resume")
                         putExtra("is_debug_trigger", false)
                         putExtra("extra_hour", LocalTime.now(zone).hour)
                         putExtra("extra_minute", LocalTime.now(zone).minute)
                     }
-                    scheduleExactOrIdle(context, REQ_RESUME_ALARM, intent, nextMillis)
+                    scheduleExactOrIdle(
+                        context = context,
+                        requestCode = REQ_RESUME_ALARM,
+                        intent = intent,
+                        triggerAtMillis = System.currentTimeMillis() + TWO_HOURS_MILLIS
+                    )
                 }
             }
         }
@@ -308,6 +336,7 @@ object DebugNotificationHelper {
         val zone = ZoneId.systemDefault()
         val now = ZonedDateTime.now(zone)
         val today = now.toLocalDate()
+        val nowMillis = System.currentTimeMillis()
 
         val clockInAlarmIntent = Intent(context, DebugFiveSecondClockInReceiver::class.java).apply {
             putExtra("alarm_type", "clock_in")
@@ -368,13 +397,20 @@ object DebugNotificationHelper {
             cancelAlarm(context, REQ_CLOCK_OUT_ALARM, clockOutAlarmIntent)
         }
 
-        if (!settings.isResumeCompletedFor(today) && today.dayOfWeek in settings.activeDays) {
-            val thirtyMinMillis = System.currentTimeMillis() + 30L * 60_000L
+        // Alarm resume hanya aktif ketika sudah ceklis clock-in pada hari aktif, dan dijadwalkan setiap 2 jam
+        val clockInDoneToday = settings.isClockInCompletedFor(today)
+        val resumeDoneToday = settings.isResumeCompletedFor(today)
+        if (today.dayOfWeek in settings.activeDays && clockInDoneToday && !resumeDoneToday) {
+            val checkedAt = settings.clockInCheckedAtMillis ?: nowMillis
+            var nextResumeMillis = checkedAt + TWO_HOURS_MILLIS
+            while (nextResumeMillis <= nowMillis) {
+                nextResumeMillis += TWO_HOURS_MILLIS
+            }
             scheduleExactOrIdle(
                 context = context,
                 requestCode = REQ_RESUME_ALARM,
                 intent = resumeAlarmIntent,
-                triggerAtMillis = thirtyMinMillis
+                triggerAtMillis = nextResumeMillis
             )
         } else {
             cancelAlarm(context, REQ_RESUME_ALARM, resumeAlarmIntent)
