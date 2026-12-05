@@ -413,29 +413,53 @@ fun ServiceWebViewScreen(
                                 
                                     if (destination == ServiceDestination.MY_ROBIN) {
                                         val loadedUrl = url.orEmpty()
-                                        val isLoginRoute = loadedUrl.contains("/login", ignoreCase = true) ||
+                                        val isExplicitLoginUrl = loadedUrl.contains("/login", ignoreCase = true) ||
                                             loadedUrl.contains("/sign-in", ignoreCase = true) ||
                                             loadedUrl.contains("/signin", ignoreCase = true) ||
                                             loadedUrl.contains("/auth", ignoreCase = true)
-                                        if (loadedUrl.contains("mitra.myrobin.id") && !isLoginRoute) {
-                                            onMyRobinSessionDetected()
+                                        if (isExplicitLoginUrl) {
+                                            onMyRobinSessionNotDetected()
                                         }
+                                        val inspectJs = """
+                                            (function() {
+                                              var hasPassInput = !!document.querySelector('input[type="password"]');
+                                              var txt = (document.body && document.body.innerText) ? document.body.innerText : '';
+                                              var looksLoginScreen = hasPassInput ||
+                                                txt.indexOf('Masuk ke akun MyRobin') !== -1 ||
+                                                txt.indexOf('Email atau Nomor Telepon') !== -1 ||
+                                                txt.indexOf('Lupa password anda?') !== -1;
+                                              if (looksLoginScreen) {
+                                                return 'NOT_LOGGED_IN';
+                                              }
+                                              var looksLoggedInScreen =
+                                                txt.indexOf('Perusahaan Anda bekerja') !== -1 ||
+                                                (txt.indexOf('Absen Masuk') !== -1 && txt.indexOf('Absen Pulang') !== -1) ||
+                                                (txt.indexOf('Beranda') !== -1 && txt.indexOf('Absensi') !== -1 && txt.indexOf('Pembayaran') !== -1);
+                                              if (looksLoggedInScreen) {
+                                                return 'LOGGED_IN';
+                                              }
+                                              return 'UNKNOWN';
+                                            })();
+                                        """.trimIndent()
                                         runCatching {
-                                            view?.evaluateJavascript(
-                                                """
-                                                (function() {
-                                                  var txt = (document.body && document.body.innerText) ? document.body.innerText : '';
-                                                  if (txt.indexOf('Absen Masuk') !== -1 || txt.indexOf('Absen Pulang') !== -1 || txt.indexOf('Aktivitas Anda') !== -1 || txt.indexOf('Ajukan Izin') !== -1) {
-                                                    return 'LOGGED_IN';
-                                                  }
-                                                  return 'UNKNOWN';
-                                                })();
-                                                """.trimIndent()
-                                            ) { result ->
-                                                if (result != null && result.contains("LOGGED_IN")) {
-                                                    onMyRobinSessionDetected()
+                                            view?.evaluateJavascript(inspectJs) { rawResult ->
+                                                val res = rawResult.orEmpty()
+                                                when {
+                                                    res.contains("NOT_LOGGED_IN") -> onMyRobinSessionNotDetected()
+                                                    res.contains("LOGGED_IN") -> onMyRobinSessionDetected()
                                                 }
                                             }
+                                            view?.postDelayed({
+                                                runCatching {
+                                                    view.evaluateJavascript(inspectJs) { rawResult ->
+                                                        val res = rawResult.orEmpty()
+                                                        when {
+                                                            res.contains("NOT_LOGGED_IN") -> onMyRobinSessionNotDetected()
+                                                            res.contains("LOGGED_IN") -> onMyRobinSessionDetected()
+                                                        }
+                                                    }
+                                                }
+                                            }, 700L)
                                         }
                                     }
                                 }
