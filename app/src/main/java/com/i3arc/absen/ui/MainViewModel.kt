@@ -52,6 +52,7 @@ data class MainUiState(
     val showSettingsDialog: Boolean = false,
     val showResetConfirmation: Boolean = false,
     val showDisclaimerDialog: Boolean = false,
+    val showBpoidRequiresMyRobinDialog: Boolean = false,
     val isCheckingUpdate: Boolean = false,
     val availableUpdate: AppReleaseInfo? = null,
     val showUpdateDialog: Boolean = false,
@@ -435,7 +436,36 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun onMarkMyRobinLoggedIn() {
+        val today = LocalDate.now(ZoneId.systemDefault())
+        viewModelScope.launch {
+            repository.setMyRobinLoggedInForDate(today, true)
+        }
+    }
+
+    fun onDismissBpoidRequiresMyRobinDialog() {
+        _uiState.update { it.copy(showBpoidRequiresMyRobinDialog = false) }
+    }
+
+    fun onOpenMyRobinFromBpoidGate() {
+        _uiState.update {
+            it.copy(
+                showBpoidRequiresMyRobinDialog = false,
+                activeWebDestination = ServiceDestination.MY_ROBIN,
+                showSettingsDialog = false
+            )
+        }
+    }
+
     fun onOpenWebDestination(destination: ServiceDestination) {
+        if (destination == ServiceDestination.BPOID) {
+            val today = LocalDate.now(ZoneId.systemDefault())
+            val loggedInMyRobin = _uiState.value.settings.isMyRobinLoggedInFor(today)
+            if (!loggedInMyRobin) {
+                _uiState.update { it.copy(showBpoidRequiresMyRobinDialog = true) }
+                return
+            }
+        }
         _uiState.update {
             it.copy(
                 activeWebDestination = destination,

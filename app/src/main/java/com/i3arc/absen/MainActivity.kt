@@ -54,6 +54,7 @@ class MainActivity : ComponentActivity() {
                 if (activeDestination != null) {
                     ServiceWebViewScreen(
                         destination = activeDestination,
+                        onMyRobinSessionDetected = viewModel::onMarkMyRobinLoggedIn,
                         onClose = viewModel::onCloseWebDestination
                     )
                 } else {
@@ -107,7 +108,9 @@ class MainActivity : ComponentActivity() {
                         onOpenUpdateDialog = viewModel::onOpenUpdateDialog,
                         onDismissUpdateDialog = viewModel::onDismissUpdateDialog,
                         onConfirmDownloadUpdate = viewModel::onStartDownloadAndInstallUpdate,
-                        onClearUpdateMessage = viewModel::onClearUpdateMessage
+                        onClearUpdateMessage = viewModel::onClearUpdateMessage,
+                        onDismissBpoidGate = viewModel::onDismissBpoidRequiresMyRobinDialog,
+                        onOpenMyRobinFromBpoidGate = viewModel::onOpenMyRobinFromBpoidGate
                     )
                 }
             }

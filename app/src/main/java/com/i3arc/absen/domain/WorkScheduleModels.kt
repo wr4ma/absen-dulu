@@ -87,6 +87,7 @@ data class WorkScheduleSettings(
     val clockInCompletedDate: String? = null,
     val clockOutCompletedDate: String? = null,
     val resumeCompletedDate: String? = null,
+    val myRobinLoggedInDate: String? = null,
     val themeMode: ThemeMode = ThemeMode.LIGHT,
     val acknowledgedDisclaimerVersionCode: Int = 0,
     val dailyRecords: Map<LocalDate, DailyAttendanceRecord> = emptyMap()
@@ -104,6 +105,10 @@ data class WorkScheduleSettings(
 
     fun isClockOutCompletedFor(date: LocalDate): Boolean {
         return clockOutCompletedDate == date.toString() || (dailyRecords[date]?.clockOutCompleted == true)
+    }
+
+    fun isMyRobinLoggedInFor(date: LocalDate): Boolean {
+        return myRobinLoggedInDate == date.toString()
     }
 
     fun isResumeCompletedFor(date: LocalDate): Boolean {

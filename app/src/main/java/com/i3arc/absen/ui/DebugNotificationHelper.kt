@@ -9,7 +9,11 @@ import android.content.Context
 import android.content.Intent
 import android.media.AudioAttributes
 import android.media.RingtoneManager
+import android.net.Uri
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.provider.Settings
 import androidx.core.app.NotificationCompat
 import com.i3arc.absen.domain.WorkScheduleSettings
 import java.time.DayOfWeek
@@ -28,6 +32,7 @@ private const val CLOCK_OUT_ALARM_ID = 9911
 
 class DebugFiveSecondClockInReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        val pendingResult = goAsync()
         val type = intent.getStringExtra("alarm_type") ?: "clock_in"
         val isDebug = intent.getBooleanExtra("is_debug_trigger", false)
         val hour = intent.getIntExtra("extra_hour", 8).coerceIn(0, 23)
@@ -53,10 +58,32 @@ class DebugFiveSecondClockInReceiver : BroadcastReceiver() {
                 body = "10 menit menuju jam clock-in ($formattedTime). Masuk ke aplikasi dan lakukan clock-in."
             )
         }
+
+        Handler(Looper.getMainLooper()).postDelayed({
+            runCatching { pendingResult.finish() }
+        }, 1500L)
     }
 }
 
 object DebugNotificationHelper {
+
+    fun canDrawOverlays(context: Context): Boolean {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            Settings.canDrawOverlays(context)
+        } else {
+            true
+        }
+    }
+
+    fun openOverlaySettings(context: Context) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            val intent = Intent(
+                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                Uri.parse("package:${context.packageName}")
+            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            runCatching { context.startActivity(intent) }
+        }
+    }
 
     fun ensureChannel(context: Context) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -77,6 +104,7 @@ object DebugNotificationHelper {
                 enableVibration(true)
                 vibrationPattern = longArrayOf(0L, 600L, 300L, 600L)
                 setSound(alarmSound, audioAttrs)
+                lockscreenVisibility = android.app.Notification.VISIBILITY_PUBLIC
             }
             manager.createNotificationChannel(channel)
         }
@@ -95,7 +123,8 @@ object DebugNotificationHelper {
             addFlags(
                 Intent.FLAG_ACTIVITY_NEW_TASK or
                     Intent.FLAG_ACTIVITY_CLEAR_TOP or
-                    Intent.FLAG_ACTIVITY_SINGLE_TOP
+                    Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                    Intent.FLAG_ACTIVITY_REORDER_TO_FRONT
             )
             putExtra("alarm_type", alarmType)
             putExtra("target_time", targetTime)
@@ -131,8 +160,12 @@ object DebugNotificationHelper {
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         manager.notify(notificationId, notification)
 
-        // Selalu buka layar 1 layar penuh alarm saat alarm terpicu (baik layar menyala maupun terkunci)
+        // Launch 1-screen AlarmTriggerActivity directly and via PendingIntent.send() so background/launcher never drops it
         runCatching { context.startActivity(fullScreenIntent) }
+        runCatching { fullScreenPendingIntent.send() }
+        Handler(Looper.getMainLooper()).postDelayed({
+            runCatching { context.startActivity(fullScreenIntent) }
+        }, 250L)
     }
 
     fun showInstantClockInTestAlarm(context: Context, clockInTime: LocalTime) {
@@ -166,12 +199,26 @@ object DebugNotificationHelper {
             putExtra("extra_hour", settings.clockInTime.hour)
             putExtra("extra_minute", settings.clockInTime.minute)
         }
+        val triggerMillis = System.currentTimeMillis() + 5_000L
         scheduleExactOrIdle(
             context = context,
             requestCode = 9991,
             intent = alarmIntent,
-            triggerAtMillis = System.currentTimeMillis() + 5_000L
+            triggerAtMillis = triggerMillis
         )
+
+        // Backup main-thread timer so even when app transitions to HOME launcher, 5s trigger fires reliably
+        val formatted = settings.clockInTime.format(DateTimeFormatter.ofPattern("HH:mm"))
+        Handler(Looper.getMainLooper()).postDelayed({
+            triggerFullScreenAlarm(
+                context = context,
+                notificationId = DEBUG_NOTIF_ID_CLOCK_IN,
+                alarmType = "clock_in",
+                targetTime = formatted,
+                title = "Alarm Clock-in ($formatted)",
+                body = "10 menit menuju jam clock-in ($formatted). Masuk ke aplikasi dan lakukan clock-in."
+            )
+        }, 5_000L)
     }
 
     fun syncClockInAndClockOutAlarms(context: Context, settings: WorkScheduleSettings) {

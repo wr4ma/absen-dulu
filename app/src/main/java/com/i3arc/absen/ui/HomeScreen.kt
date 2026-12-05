@@ -115,8 +115,6 @@ Aplikasi ini merupakan aplikasi independen dan tidak memiliki afiliasi atau hubu
 
 Apabila terdapat pihak yang merasa dirugikan atau menganggap aplikasi ini melanggar hak cipta maupun hak kekayaan intelektual, silakan hubungi developer melalui kontak yang tersedia pada menu Settings.
 
-Apabila Anda ingin mengajukan penghapusan aplikasi ini, silakan hubungi developer melalui menu Settings.
-
 Terima kasih."""
 
 @SuppressLint("BatteryLife")
@@ -155,6 +153,8 @@ fun HomeScreen(
     onDismissUpdateDialog: () -> Unit = {},
     onConfirmDownloadUpdate: () -> Unit = {},
     onClearUpdateMessage: () -> Unit = {},
+    onDismissBpoidGate: () -> Unit = {},
+    onOpenMyRobinFromBpoidGate: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -181,11 +181,13 @@ fun HomeScreen(
             .onFailure { runCatching { context.startActivity(fallbackIntent) } }
     }
 
+    val canOverlay = DebugNotificationHelper.canDrawOverlays(context)
     val missingPermissionsCount = listOf(
         !uiState.hasNotificationPermission,
         !uiState.hasLocationPermission,
         !uiState.canScheduleExactAlarms,
-        !uiState.isIgnoringBatteryOptimizations
+        !uiState.isIgnoringBatteryOptimizations,
+        !canOverlay
     ).count { it }
 
     Scaffold(
@@ -337,7 +339,7 @@ fun HomeScreen(
         )
     }
 
-    if (uiState.showPermissionsDialog && !uiState.allPermissionsGranted) {
+    if (uiState.showPermissionsDialog && (!uiState.allPermissionsGranted || !DebugNotificationHelper.canDrawOverlays(context))) {
         AlertDialog(
             containerColor = MaterialTheme.colorScheme.surface,
             titleContentColor = MaterialTheme.colorScheme.onSurface,
@@ -395,6 +397,17 @@ fun HomeScreen(
                         granted = uiState.isIgnoringBatteryOptimizations,
                         actionLabel = "Bebaskan Baterai",
                         onAction = openBatteryOptimizationSettings
+                    )
+
+                    HorizontalDivider()
+
+                    PermissionActionItem(
+                        icon = Icons.Default.Alarm,
+                        title = "Tampil di Atas Layar Lain",
+                        description = "Membantu alarm 1 layar muncul langsung di atas layar Home/aplikasi lain saat HP menyala.",
+                        granted = DebugNotificationHelper.canDrawOverlays(context),
+                        actionLabel = "Izinkan Tampil di Atas",
+                        onAction = { DebugNotificationHelper.openOverlaySettings(context) }
                     )
                 }
             },
@@ -678,6 +691,30 @@ fun HomeScreen(
         )
     }
 
+
+    if (uiState.showBpoidRequiresMyRobinDialog) {
+        AlertDialog(
+            containerColor = MaterialTheme.colorScheme.surface,
+            titleContentColor = MaterialTheme.colorScheme.onSurface,
+            textContentColor = MaterialTheme.colorScheme.onSurface,
+            onDismissRequest = onDismissBpoidGate,
+            title = { Text("Login Absen MyRobin Terlebih Dahulu") },
+            text = {
+                Text("Absensi BPOID dapat diakses setelah Anda login di Absen MyRobin hari ini. Silakan login di Absen MyRobin terlebih dahulu.")
+            },
+            confirmButton = {
+                Button(onClick = onOpenMyRobinFromBpoidGate) {
+                    Text("Buka Absen MyRobin")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = onDismissBpoidGate) {
+                    Text("Batal")
+                }
+            }
+        )
+    }
+
     if (uiState.showResetConfirmation) {
         AlertDialog(
             containerColor = MaterialTheme.colorScheme.surface,
@@ -805,7 +842,7 @@ private fun HomeTabContent(
         }
 
         // 1. [Izin]
-        if (!uiState.allPermissionsGranted) {
+        if ((!uiState.allPermissionsGranted || !DebugNotificationHelper.canDrawOverlays(context))) {
             Card(
                 modifier = Modifier
                     .fillMaxWidth()
