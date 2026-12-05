@@ -3,10 +3,15 @@ package com.i3arc.absen.ui
 import android.annotation.SuppressLint
 import android.app.TimePickerDialog
 import android.content.Intent
+import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -37,14 +42,17 @@ import androidx.compose.material.icons.filled.Alarm
 import androidx.compose.material.icons.filled.BatteryChargingFull
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.OpenInBrowser
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Security
@@ -73,6 +81,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
@@ -80,6 +90,23 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.net.URL
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -141,6 +168,7 @@ fun HomeScreen(
     onRequestLocationPermission: () -> Unit = {},
     onOpenPermissionsDialog: () -> Unit = {},
     onDismissPermissionsDialog: () -> Unit = {},
+    onCustomAvatarPicked: (Uri?) -> Unit = {},
     onOpenSettings: () -> Unit = {},
     onDismissSettings: () -> Unit = {},
     onToggleThemeMode: () -> Unit = {},
@@ -195,51 +223,15 @@ fun HomeScreen(
         containerColor = MaterialTheme.colorScheme.background,
         contentColor = MaterialTheme.colorScheme.onBackground,
         topBar = {
-            TopAppBar(
-                title = {
-                    Column {
-                        Text(
-                            text = "Absen dulu ah!",
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = "${uiState.today.format(dateFormatter)} • v${BuildConfig.VERSION_NAME}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                },
-                actions = {
-                    if (availableUpdate != null) {
-                        TextButton(
-                            onClick = onOpenUpdateDialog,
-                            modifier = Modifier
-                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .testTag("topbar_update_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.SystemUpdate,
-                                contentDescription = "Update versi baru tersedia"
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Update")
-                        }
-                    }
-                    TextButton(
-                        onClick = onOpenSettings,
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .testTag("settings_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Settings,
-                            contentDescription = "Pengaturan aplikasi"
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("Settings")
-                    }
-                }
+            UserGreetingTopHeader(
+                fullName = settings.myRobinFullName,
+                employeeId = settings.myRobinEmployeeId,
+                jobTitle = settings.myRobinJobTitle,
+                avatarUrl = settings.myRobinAvatarUrl,
+                hasAvailableUpdate = availableUpdate != null,
+                onPickAvatarFromGallery = onCustomAvatarPicked,
+                onOpenUpdateDialog = onOpenUpdateDialog,
+                onOpenSettings = onOpenSettings
             )
         },
         bottomBar = {
@@ -1260,6 +1252,36 @@ private fun SummaryTabContent(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
+        Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("summary_disclaimer_banner")
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Info,
+                    contentDescription = "Keterangan rekapan absensi",
+                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                    modifier = Modifier.size(18.dp)
+                )
+                Text(
+                    text = "Rekapan absensi ini hanya berdasarkan data aplikasi, bukan acuan langsung data payroll.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+
         Card(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1639,4 +1661,244 @@ private fun DayOfWeek.shortIndonesianName(): String = when (this) {
     DayOfWeek.FRIDAY -> "Jum"
     DayOfWeek.SATURDAY -> "Sab"
     DayOfWeek.SUNDAY -> "Min"
+}
+
+private class ScallopedAvatarShape(private val lobes: Int = 6) : Shape {
+    override fun createOutline(
+        size: Size,
+        layoutDirection: LayoutDirection,
+        density: Density
+    ): Outline {
+        val path = Path()
+        val cx = size.width / 2f
+        val cy = size.height / 2f
+        val minDim = minOf(size.width, size.height)
+        val baseRadius = minDim * 0.43f
+        val waveAmp = minDim * 0.065f
+        val steps = 120
+        for (i in 0..steps) {
+            val theta = (2.0 * PI * i) / steps
+            val r = baseRadius + waveAmp * cos(lobes * theta).toFloat()
+            val x = cx + r * cos(theta).toFloat()
+            val y = cy + r * sin(theta).toFloat()
+            if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+        }
+        path.close()
+        return Outline.Generic(path)
+    }
+}
+
+@Composable
+private fun DefaultProfileAvatarGraphic(modifier: Modifier = Modifier) {
+    val bgTint = MaterialTheme.colorScheme.primaryContainer
+    val shirtColor = MaterialTheme.colorScheme.primary
+    val skinColor = Color(0xFFE8B89A)
+    val hairColor = Color(0xFF2B2D38)
+
+    Canvas(modifier = modifier) {
+        drawRect(color = bgTint)
+        val w = size.width
+        val h = size.height
+        val cx = w / 2f
+
+        // Shoulders / shirt silhouette
+        drawCircle(
+            color = shirtColor,
+            radius = w * 0.36f,
+            center = Offset(cx, h * 0.94f)
+        )
+        // Neck
+        drawCircle(
+            color = skinColor,
+            radius = w * 0.085f,
+            center = Offset(cx, h * 0.62f)
+        )
+        // Hair back
+        drawCircle(
+            color = hairColor,
+            radius = w * 0.21f,
+            center = Offset(cx, h * 0.40f)
+        )
+        // Face
+        drawCircle(
+            color = skinColor,
+            radius = w * 0.185f,
+            center = Offset(cx, h * 0.44f)
+        )
+        // Hair top fringe
+        drawArc(
+            color = hairColor,
+            startAngle = 185f,
+            sweepAngle = 170f,
+            useCenter = true,
+            topLeft = Offset(cx - w * 0.19f, h * 0.23f),
+            size = Size(w * 0.38f, h * 0.24f)
+        )
+    }
+}
+
+@Composable
+private fun UserGreetingTopHeader(
+    fullName: String,
+    employeeId: String,
+    jobTitle: String,
+    avatarUrl: String,
+    hasAvailableUpdate: Boolean,
+    onPickAvatarFromGallery: (Uri?) -> Unit,
+    onOpenUpdateDialog: () -> Unit,
+    onOpenSettings: () -> Unit
+) {
+    val context = LocalContext.current
+    val displayName = fullName.ifBlank { "Absen dulu ah!" }
+    val displayId = employeeId.ifBlank { "ID-—" }
+    val displayJob = jobTitle.ifBlank { "Login MyRobin untuk sinkron profil" }
+
+    val galleryLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { pickedUri: Uri? ->
+        if (pickedUri != null) {
+            onPickAvatarFromGallery(pickedUri)
+        }
+    }
+
+    var avatarBitmap by remember(avatarUrl) { mutableStateOf<ImageBitmap?>(null) }
+    LaunchedEffect(avatarUrl) {
+        if (avatarUrl.isBlank()) {
+            avatarBitmap = null
+            return@LaunchedEffect
+        }
+        avatarBitmap = withContext(Dispatchers.IO) {
+            runCatching {
+                when {
+                    avatarUrl.startsWith("file://") || avatarUrl.startsWith("content://") -> {
+                        val parsed = Uri.parse(avatarUrl)
+                        context.contentResolver.openInputStream(parsed)?.use { stream ->
+                            BitmapFactory.decodeStream(stream)?.asImageBitmap()
+                        }
+                    }
+                    else -> {
+                        val conn = URL(avatarUrl).openConnection().apply {
+                            connectTimeout = 5000
+                            readTimeout = 5000
+                        }
+                        conn.getInputStream().use { stream ->
+                            BitmapFactory.decodeStream(stream)?.asImageBitmap()
+                        }
+                    }
+                }
+            }.getOrNull()
+        }
+    }
+
+    Surface(
+        color = MaterialTheme.colorScheme.background,
+        contentColor = MaterialTheme.colorScheme.onBackground,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(56.dp)
+                    .clip(ScallopedAvatarShape())
+                    .background(MaterialTheme.colorScheme.primaryContainer)
+                    .clickable(
+                        onClickLabel = "Ganti foto profil dari galeri",
+                        onClick = { galleryLauncher.launch("image/*") }
+                    )
+                    .testTag("profile_avatar_button"),
+                contentAlignment = Alignment.Center
+            ) {
+                val bmp = avatarBitmap
+                if (bmp != null) {
+                    Image(
+                        bitmap = bmp,
+                        contentDescription = "Foto Profil (ketuk untuk ganti dari galeri)",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                } else {
+                    DefaultProfileAvatarGraphic(modifier = Modifier.fillMaxSize())
+                }
+            }
+
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(
+                    text = "Halo Selamat datang kembali",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = "$displayName • $displayId",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = displayJob,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                if (hasAvailableUpdate) {
+                    Surface(
+                        onClick = onOpenUpdateDialog,
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 44.dp)
+                            .testTag("topbar_update_button")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.SystemUpdate,
+                                contentDescription = "Update versi baru tersedia",
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = "Update",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+                }
+
+                IconButton(
+                    onClick = onOpenSettings,
+                    modifier = Modifier
+                        .size(48.dp)
+                        .testTag("settings_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Settings,
+                        contentDescription = "Pengaturan aplikasi"
+                    )
+                }
+            }
+        }
+    }
 }

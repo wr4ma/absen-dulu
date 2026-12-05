@@ -55,6 +55,8 @@ class MainActivity : ComponentActivity() {
                     ServiceWebViewScreen(
                         destination = activeDestination,
                         onMyRobinSessionDetected = viewModel::onMarkMyRobinLoggedIn,
+                        onMyRobinSessionNotDetected = viewModel::markMyRobinNotLoggedInForToday,
+                        onMyRobinProfileExtracted = viewModel::onMyRobinProfileExtracted,
                         onClose = viewModel::onCloseWebDestination
                     )
                 } else {
@@ -97,6 +99,7 @@ class MainActivity : ComponentActivity() {
                         },
                         onOpenPermissionsDialog = viewModel::onOpenPermissionsDialog,
                         onDismissPermissionsDialog = viewModel::onDismissPermissionsDialog,
+                        onCustomAvatarPicked = viewModel::onCustomAvatarPicked,
                         onOpenSettings = viewModel::onOpenSettings,
                         onDismissSettings = viewModel::onDismissSettings,
                         onToggleThemeMode = viewModel::onToggleThemeMode,

@@ -73,7 +73,9 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.i3arc.absen.domain.MyRobinProfile
 import com.i3arc.absen.domain.ServiceDestination
+import org.json.JSONObject
 
 private val TRUSTED_GEOLOCATION_HOSTS = setOf(
     "mitra.myrobin.id",
@@ -107,6 +109,7 @@ fun ServiceWebViewScreen(
     destination: ServiceDestination,
     onMyRobinSessionDetected: () -> Unit = {},
     onMyRobinSessionNotDetected: () -> Unit = {},
+    onMyRobinProfileExtracted: (MyRobinProfile) -> Unit = {},
     onClose: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -430,37 +433,107 @@ fun ServiceWebViewScreen(
                                                 txt.indexOf('Email atau Nomor Telepon') !== -1 ||
                                                 txt.indexOf('Lupa password anda?') !== -1;
                                               if (looksLoginScreen) {
-                                                return 'NOT_LOGGED_IN';
+                                                return JSON.stringify({ status: 'NOT_LOGGED_IN' });
                                               }
                                               var looksLoggedInScreen =
                                                 txt.indexOf('Perusahaan Anda bekerja') !== -1 ||
                                                 (txt.indexOf('Absen Masuk') !== -1 && txt.indexOf('Absen Pulang') !== -1) ||
                                                 (txt.indexOf('Beranda') !== -1 && txt.indexOf('Absensi') !== -1 && txt.indexOf('Pembayaran') !== -1);
-                                              if (looksLoggedInScreen) {
-                                                return 'LOGGED_IN';
+                                              if (!looksLoggedInScreen) {
+                                                return JSON.stringify({ status: 'UNKNOWN' });
                                               }
-                                              return 'UNKNOWN';
+                                              var lines = txt.split('\n').map(function(s) { return s.trim(); }).filter(Boolean);
+                                              var idLine = '';
+                                              var jobLine = '';
+                                              var fullName = '';
+                                              for (var i = 0; i < lines.length; i++) {
+                                                if (/^ID-\d+/i.test(lines[i])) {
+                                                  idLine = lines[i];
+                                                  break;
+                                                }
+                                              }
+                                              var compIdx = lines.indexOf('Perusahaan Anda bekerja');
+                                              if (compIdx > 0) {
+                                                for (var j = compIdx - 1; j >= 0; j--) {
+                                                  var cand = lines[j];
+                                                  if (cand.indexOf('Pukul:') === -1 && cand.indexOf('202') === -1 && cand.length >= 3) {
+                                                    fullName = cand;
+                                                    break;
+                                                  }
+                                                }
+                                              }
+                                              if (compIdx >= 0) {
+                                                for (var k = compIdx + 1; k < Math.min(lines.length, compIdx + 8); k++) {
+                                                  var l = lines[k];
+                                                  if (/^ID-\d+/i.test(l) || l.indexOf('Absen') !== -1 || l.indexOf('Kota ') === 0 || l.indexOf('Kabupaten ') === 0 || l.indexOf('Project') !== -1 || l.indexOf('PT ') === 0) {
+                                                    continue;
+                                                  }
+                                                  if (l.length >= 4) {
+                                                    jobLine = l;
+                                                    break;
+                                                  }
+                                                }
+                                              }
+                                              var avatarUrl = '';
+                                              var imgs = document.querySelectorAll('img');
+                                              for (var m = 0; m < imgs.length; m++) {
+                                                var src = imgs[m].currentSrc || imgs[m].src || '';
+                                                var rect = imgs[m].getBoundingClientRect();
+                                                if (src && rect.top >= 0 && rect.top < 260 && rect.width >= 32 && rect.width <= 140) {
+                                                  avatarUrl = src;
+                                                  break;
+                                                }
+                                              }
+                                              return JSON.stringify({
+                                                status: 'LOGGED_IN',
+                                                fullName: fullName,
+                                                employeeId: idLine,
+                                                jobTitle: jobLine,
+                                                avatarUrl: avatarUrl
+                                              });
                                             })();
                                         """.trimIndent()
-                                        runCatching {
-                                            view?.evaluateJavascript(inspectJs) { rawResult ->
-                                                val res = rawResult.orEmpty()
-                                                when {
-                                                    res.contains("NOT_LOGGED_IN") -> onMyRobinSessionNotDetected()
-                                                    res.contains("LOGGED_IN") -> onMyRobinSessionDetected()
+                                        fun handleInspectResponse(rawResult: String?) {
+                                            val cleaned = rawResult?.trim().orEmpty()
+                                            if (cleaned.isEmpty() || cleaned == "null") return
+                                            val jsonStr = runCatching {
+                                                if (cleaned.startsWith(""") && cleaned.endsWith(""")) {
+                                                    JSONObject("{"v":$cleaned}").getString("v")
+                                                } else {
+                                                    cleaned
                                                 }
-                                            }
-                                            view?.postDelayed({
-                                                runCatching {
-                                                    view.evaluateJavascript(inspectJs) { rawResult ->
-                                                        val res = rawResult.orEmpty()
-                                                        when {
-                                                            res.contains("NOT_LOGGED_IN") -> onMyRobinSessionNotDetected()
-                                                            res.contains("LOGGED_IN") -> onMyRobinSessionDetected()
+                                            }.getOrDefault(cleaned)
+                                            runCatching {
+                                                val obj = JSONObject(jsonStr)
+                                                when (obj.optString("status")) {
+                                                    "NOT_LOGGED_IN" -> onMyRobinSessionNotDetected()
+                                                    "LOGGED_IN" -> {
+                                                        onMyRobinSessionDetected()
+                                                        val profile = MyRobinProfile(
+                                                            fullName = obj.optString("fullName"),
+                                                            employeeId = obj.optString("employeeId"),
+                                                            jobTitle = obj.optString("jobTitle"),
+                                                            avatarUrl = obj.optString("avatarUrl")
+                                                        )
+                                                        if (profile.hasProfile) {
+                                                            onMyRobinProfileExtracted(profile)
                                                         }
                                                     }
                                                 }
-                                            }, 700L)
+                                            }.onFailure {
+                                                when {
+                                                    cleaned.contains("NOT_LOGGED_IN") -> onMyRobinSessionNotDetected()
+                                                    cleaned.contains("LOGGED_IN") -> onMyRobinSessionDetected()
+                                                }
+                                            }
+                                        }
+                                        runCatching {
+                                            view?.evaluateJavascript(inspectJs) { handleInspectResponse(it) }
+                                            view?.postDelayed({
+                                                runCatching {
+                                                    view.evaluateJavascript(inspectJs) { handleInspectResponse(it) }
+                                                }
+                                            }, 750L)
                                         }
                                     }
                                 }

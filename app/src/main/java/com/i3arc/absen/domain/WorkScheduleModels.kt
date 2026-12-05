@@ -79,6 +79,16 @@ data class DailyAttendanceRecord(
     }
 }
 
+data class MyRobinProfile(
+    val fullName: String = "",
+    val employeeId: String = "",
+    val jobTitle: String = "",
+    val avatarUrl: String = ""
+) {
+    val hasProfile: Boolean
+        get() = fullName.isNotBlank() || employeeId.isNotBlank() || jobTitle.isNotBlank()
+}
+
 data class WorkScheduleSettings(
     val clockInTime: LocalTime = DEFAULT_CLOCK_IN,
     val manualClockOutEnabled: Boolean = false,
@@ -88,6 +98,10 @@ data class WorkScheduleSettings(
     val clockOutCompletedDate: String? = null,
     val resumeCompletedDate: String? = null,
     val myRobinLoggedInDate: String? = null,
+    val myRobinFullName: String = "",
+    val myRobinEmployeeId: String = "",
+    val myRobinJobTitle: String = "",
+    val myRobinAvatarUrl: String = "",
     val themeMode: ThemeMode = ThemeMode.LIGHT,
     val acknowledgedDisclaimerVersionCode: Int = 0,
     val dailyRecords: Map<LocalDate, DailyAttendanceRecord> = emptyMap()

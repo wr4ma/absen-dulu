@@ -2,6 +2,7 @@ package com.i3arc.absen.ui
 
 import android.app.Application
 import android.content.Context
+import android.net.Uri
 import android.os.PowerManager
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -11,6 +12,7 @@ import com.i3arc.absen.alarm.ReminderScheduler
 import com.i3arc.absen.data.SchedulePreferencesRepository
 import com.i3arc.absen.data.scheduleDataStore
 import com.i3arc.absen.domain.HomeTab
+import com.i3arc.absen.domain.MyRobinProfile
 import com.i3arc.absen.domain.ScheduledResumeSlot
 import com.i3arc.absen.domain.ServiceDestination
 import com.i3arc.absen.domain.ThemeMode
@@ -433,6 +435,45 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             } else {
                 scheduler.syncResumeReminders(settings = updated)
             }
+        }
+    }
+
+        fun onCustomAvatarPicked(uri: Uri?) {
+        if (uri == null) return
+        val appContext = getApplication<Application>()
+        viewModelScope.launch {
+            val savedFileUri = runCatching {
+                val avatarDir = File(appContext.filesDir, "profile").apply { mkdirs() }
+                // Clean old avatar files so Coil/Bitmap cache always refreshes cleanly
+                avatarDir.listFiles()?.forEach { it.delete() }
+                val outFile = File(avatarDir, "avatar_${System.currentTimeMillis()}.jpg")
+                appContext.contentResolver.openInputStream(uri)?.use { input ->
+                    outFile.outputStream().use { output ->
+                        input.copyTo(output)
+                    }
+                }
+                if (outFile.exists() && outFile.length() > 0L) {
+                    Uri.fromFile(outFile).toString()
+                } else {
+                    ""
+                }
+            }.getOrDefault("")
+
+            if (savedFileUri.isNotBlank()) {
+                repository.saveCustomAvatarUri(savedFileUri)
+            }
+        }
+    }
+
+    fun onMyRobinProfileExtracted(profile: MyRobinProfile) {
+        if (!profile.hasProfile) return
+        viewModelScope.launch {
+            repository.saveMyRobinProfile(
+                fullName = profile.fullName,
+                employeeId = profile.employeeId,
+                jobTitle = profile.jobTitle,
+                avatarUrl = profile.avatarUrl
+            )
         }
     }
 
