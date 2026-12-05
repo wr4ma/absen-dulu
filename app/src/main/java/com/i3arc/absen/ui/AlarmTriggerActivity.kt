@@ -184,7 +184,7 @@ private fun FullScreenAlarmContent(
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(
-                text = if (alarmType == "clock_out") "ALARM CLOCK-OUT" else "ALARM CLOCK-IN",
+                text = when (alarmType) { "clock_out" -> "ALARM CLOCK-OUT"; "resume" -> "ALARM RESUME"; else -> "ALARM CLOCK-IN" },
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.primary
@@ -242,10 +242,10 @@ private fun FullScreenAlarmContent(
                     Icon(Icons.Default.OpenInBrowser, contentDescription = null)
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = if (alarmType == "clock_out") {
-                            "Buka Aplikasi & Clock-out"
-                        } else {
-                            "Buka Aplikasi & Clock-in"
+                        text = when (alarmType) {
+                            "clock_out" -> "Buka Aplikasi & Clock-out"
+                            "resume" -> "Buka Aplikasi & Isi Resume"
+                            else -> "Buka Aplikasi & Clock-in"
                         },
                         style = MaterialTheme.typography.titleMedium
                     )

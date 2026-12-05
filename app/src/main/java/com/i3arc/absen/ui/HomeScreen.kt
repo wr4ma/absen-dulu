@@ -824,9 +824,13 @@ fun HomeScreen(
             containerColor = MaterialTheme.colorScheme.surface,
             titleContentColor = MaterialTheme.colorScheme.onSurface,
             textContentColor = MaterialTheme.colorScheme.onSurface,
-            onDismissRequest = onDismissUpdateDialog,
+            onDismissRequest = {},
+            properties = DialogProperties(
+                dismissOnBackPress = false,
+                dismissOnClickOutside = false
+            ),
             title = {
-                Text("Pembaruan Tersedia • v${availableUpdate.versionName}")
+                Text("Pembaruan Wajib • v${availableUpdate.versionName}")
             },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -862,23 +866,33 @@ fun HomeScreen(
             confirmButton = {
                 Button(
                     onClick = onConfirmDownloadUpdate,
-                    enabled = !uiState.isDownloadingUpdate
+                    enabled = !uiState.isDownloadingUpdate,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("force_update_confirm_button")
                 ) {
                     Text(
                         if (uiState.pendingInstallApk != null) {
                             "Pasang Sekarang"
+                        } else if (uiState.isDownloadingUpdate) {
+                            "Mengunduh..."
                         } else {
-                            "Unduh & Update"
+                            "Update"
                         }
                     )
                 }
             },
             dismissButton = {
-                TextButton(
-                    onClick = onDismissUpdateDialog,
-                    enabled = !uiState.isDownloadingUpdate
+                OutlinedButton(
+                    onClick = {
+                        (context as? android.app.Activity)?.finishAffinity()
+                    },
+                    enabled = !uiState.isDownloadingUpdate,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("force_update_exit_button")
                 ) {
-                    Text("Nanti")
+                    Text("Exit")
                 }
             }
         )

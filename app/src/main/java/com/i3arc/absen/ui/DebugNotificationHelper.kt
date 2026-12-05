@@ -15,6 +15,7 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
 import androidx.core.app.NotificationCompat
+import com.i3arc.absen.R
 import com.i3arc.absen.domain.WorkScheduleSettings
 import java.time.DayOfWeek
 import java.time.LocalDate
@@ -24,11 +25,17 @@ import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 
 private const val ALARM_CHANNEL_ID = "absen_clock_alarm_channel"
-private const val ALARM_CHANNEL_NAME = "Alarm Clock-in & Clock-out"
+private const val ALARM_CHANNEL_NAME = "Alarm Clock-in, Clock-out & Resume"
 private const val DEBUG_NOTIF_ID_CLOCK_IN = 9901
 private const val DEBUG_NOTIF_ID_CLOCK_OUT = 9902
 private const val CLOCK_IN_ALARM_ID = 9910
 private const val CLOCK_OUT_ALARM_ID = 9911
+private const val RESUME_ALARM_ID = 9912
+
+private const val REQ_DEBUG_5S = 9991
+private const val REQ_CLOCK_IN_ALARM = 9992
+private const val REQ_CLOCK_OUT_ALARM = 9993
+private const val REQ_RESUME_ALARM = 9994
 
 class DebugFiveSecondClockInReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
@@ -39,24 +46,41 @@ class DebugFiveSecondClockInReceiver : BroadcastReceiver() {
         val minute = intent.getIntExtra("extra_minute", 0).coerceIn(0, 59)
         val formattedTime = LocalTime.of(hour, minute).format(DateTimeFormatter.ofPattern("HH:mm"))
 
-        if (type == "clock_out") {
-            DebugNotificationHelper.triggerFullScreenAlarm(
-                context = context,
-                notificationId = if (isDebug) DEBUG_NOTIF_ID_CLOCK_OUT else CLOCK_OUT_ALARM_ID,
-                alarmType = "clock_out",
-                targetTime = formattedTime,
-                title = "Alarm Clock-out ($formattedTime)",
-                body = "Sudah lewat 5 menit dari jam clock-out ($formattedTime). Masuk ke aplikasi dan lakukan clock-out."
-            )
-        } else {
-            DebugNotificationHelper.triggerFullScreenAlarm(
-                context = context,
-                notificationId = if (isDebug) DEBUG_NOTIF_ID_CLOCK_IN else CLOCK_IN_ALARM_ID,
-                alarmType = "clock_in",
-                targetTime = formattedTime,
-                title = "Alarm Clock-in ($formattedTime)",
-                body = "10 menit menuju jam clock-in ($formattedTime). Masuk ke aplikasi dan lakukan clock-in."
-            )
+        when (type) {
+            "clock_out" -> {
+                DebugNotificationHelper.triggerFullScreenAlarm(
+                    context = context,
+                    notificationId = if (isDebug) DEBUG_NOTIF_ID_CLOCK_OUT else CLOCK_OUT_ALARM_ID,
+                    alarmType = "clock_out",
+                    targetTime = formattedTime,
+                    title = "Alarm Clock-out ($formattedTime)",
+                    body = "Sudah lewat waktu clock-out ($formattedTime). Centang 'Sudah clock-out' setelah absen pulang (akan berulang tiap 30 menit)."
+                )
+            }
+            "resume" -> {
+                DebugNotificationHelper.triggerFullScreenAlarm(
+                    context = context,
+                    notificationId = RESUME_ALARM_ID,
+                    alarmType = "resume",
+                    targetTime = formattedTime,
+                    title = "Alarm Resume Harian ($formattedTime)",
+                    body = "Waktunya mengisi resume harian. Centang 'Resume harian sudah diisi' setelah selesai."
+                )
+            }
+            else -> {
+                DebugNotificationHelper.triggerFullScreenAlarm(
+                    context = context,
+                    notificationId = if (isDebug) DEBUG_NOTIF_ID_CLOCK_IN else CLOCK_IN_ALARM_ID,
+                    alarmType = "clock_in",
+                    targetTime = formattedTime,
+                    title = "Alarm Clock-in ($formattedTime)",
+                    body = "Pengingat clock-in ($formattedTime). Centang 'Sudah clock-in' setelah absen masuk (akan berulang tiap 30 menit)."
+                )
+            }
+        }
+
+        if (!isDebug) {
+            DebugNotificationHelper.rescheduleNextThirtyMinuteIfUnchecked(context, type)
         }
 
         Handler(Looper.getMainLooper()).postDelayed({
@@ -66,6 +90,9 @@ class DebugFiveSecondClockInReceiver : BroadcastReceiver() {
 }
 
 object DebugNotificationHelper {
+
+    @Volatile
+    private var latestSettings: WorkScheduleSettings? = null
 
     fun canDrawOverlays(context: Context): Boolean {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
@@ -100,7 +127,7 @@ object DebugNotificationHelper {
                 ALARM_CHANNEL_NAME,
                 NotificationManager.IMPORTANCE_HIGH
             ).apply {
-                description = "Alarm 1 layar penuh clock-in (10 menit sebelum) dan clock-out (5 menit sesudah)"
+                description = "Alarm 1 layar penuh untuk clock-in, clock-out, dan resume harian"
                 enableVibration(true)
                 vibrationPattern = longArrayOf(0L, 600L, 300L, 600L)
                 setSound(alarmSound, audioAttrs)
@@ -143,7 +170,7 @@ object DebugNotificationHelper {
             ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
 
         val notification = NotificationCompat.Builder(context, ALARM_CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+            .setSmallIcon(R.drawable.ic_stat_absen)
             .setContentTitle(title)
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
@@ -160,12 +187,23 @@ object DebugNotificationHelper {
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         manager.notify(notificationId, notification)
 
-        // Launch 1-screen AlarmTriggerActivity directly and via PendingIntent.send() so background/launcher never drops it
         runCatching { context.startActivity(fullScreenIntent) }
         runCatching { fullScreenPendingIntent.send() }
         Handler(Looper.getMainLooper()).postDelayed({
             runCatching { context.startActivity(fullScreenIntent) }
         }, 250L)
+    }
+
+    fun showResumeAlarmNow(context: Context, settings: WorkScheduleSettings) {
+        val nowTime = LocalTime.now(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("HH:mm"))
+        triggerFullScreenAlarm(
+            context = context,
+            notificationId = RESUME_ALARM_ID,
+            alarmType = "resume",
+            targetTime = nowTime,
+            title = "Alarm Resume Harian ($nowTime)",
+            body = "Jangan lupa isi resume harian Anda. Centang 'Resume harian sudah diisi' setelah selesai."
+        )
     }
 
     fun showInstantClockInTestAlarm(context: Context, clockInTime: LocalTime) {
@@ -202,12 +240,11 @@ object DebugNotificationHelper {
         val triggerMillis = System.currentTimeMillis() + 5_000L
         scheduleExactOrIdle(
             context = context,
-            requestCode = 9991,
+            requestCode = REQ_DEBUG_5S,
             intent = alarmIntent,
             triggerAtMillis = triggerMillis
         )
 
-        // Backup main-thread timer so even when app transitions to HOME launcher, 5s trigger fires reliably
         val formatted = settings.clockInTime.format(DateTimeFormatter.ofPattern("HH:mm"))
         Handler(Looper.getMainLooper()).postDelayed({
             triggerFullScreenAlarm(
@@ -221,24 +258,56 @@ object DebugNotificationHelper {
         }, 5_000L)
     }
 
-    fun syncClockInAndClockOutAlarms(context: Context, settings: WorkScheduleSettings) {
+    fun rescheduleNextThirtyMinuteIfUnchecked(context: Context, alarmType: String) {
+        val settings = latestSettings ?: return
         val zone = ZoneId.systemDefault()
         val now = ZonedDateTime.now(zone)
         val today = now.toLocalDate()
+        if (today.dayOfWeek !in settings.activeDays) return
 
-        val nextClockInAlarm = findNextTrigger(
-            now = now,
-            activeDays = settings.activeDays,
-            targetTime = settings.clockInTime.minusMinutes(WorkScheduleSettings.CLOCK_IN_LEAD_MINUTES),
-            skipTodayIf = settings.isClockInCompletedFor(today)
-        )
-
-        val clockOutAlarmIntent = Intent(context, DebugFiveSecondClockInReceiver::class.java).apply {
-            putExtra("alarm_type", "clock_out")
-            putExtra("is_debug_trigger", false)
-            putExtra("extra_hour", settings.effectiveClockOutTime.hour)
-            putExtra("extra_minute", settings.effectiveClockOutTime.minute)
+        val nextMillis = System.currentTimeMillis() + 30L * 60_000L
+        when (alarmType) {
+            "clock_in" -> {
+                if (!settings.isClockInCompletedFor(today)) {
+                    val intent = Intent(context, DebugFiveSecondClockInReceiver::class.java).apply {
+                        putExtra("alarm_type", "clock_in")
+                        putExtra("is_debug_trigger", false)
+                        putExtra("extra_hour", settings.clockInTime.hour)
+                        putExtra("extra_minute", settings.clockInTime.minute)
+                    }
+                    scheduleExactOrIdle(context, REQ_CLOCK_IN_ALARM, intent, nextMillis)
+                }
+            }
+            "clock_out" -> {
+                if (!settings.isClockOutCompletedFor(today)) {
+                    val intent = Intent(context, DebugFiveSecondClockInReceiver::class.java).apply {
+                        putExtra("alarm_type", "clock_out")
+                        putExtra("is_debug_trigger", false)
+                        putExtra("extra_hour", settings.effectiveClockOutTime.hour)
+                        putExtra("extra_minute", settings.effectiveClockOutTime.minute)
+                    }
+                    scheduleExactOrIdle(context, REQ_CLOCK_OUT_ALARM, intent, nextMillis)
+                }
+            }
+            "resume" -> {
+                if (!settings.isResumeCompletedFor(today)) {
+                    val intent = Intent(context, DebugFiveSecondClockInReceiver::class.java).apply {
+                        putExtra("alarm_type", "resume")
+                        putExtra("is_debug_trigger", false)
+                        putExtra("extra_hour", LocalTime.now(zone).hour)
+                        putExtra("extra_minute", LocalTime.now(zone).minute)
+                    }
+                    scheduleExactOrIdle(context, REQ_RESUME_ALARM, intent, nextMillis)
+                }
+            }
         }
+    }
+
+    fun syncClockInAndClockOutAlarms(context: Context, settings: WorkScheduleSettings) {
+        latestSettings = settings
+        val zone = ZoneId.systemDefault()
+        val now = ZonedDateTime.now(zone)
+        val today = now.toLocalDate()
 
         val clockInAlarmIntent = Intent(context, DebugFiveSecondClockInReceiver::class.java).apply {
             putExtra("alarm_type", "clock_in")
@@ -247,33 +316,68 @@ object DebugNotificationHelper {
             putExtra("extra_minute", settings.clockInTime.minute)
         }
 
+        val clockOutAlarmIntent = Intent(context, DebugFiveSecondClockInReceiver::class.java).apply {
+            putExtra("alarm_type", "clock_out")
+            putExtra("is_debug_trigger", false)
+            putExtra("extra_hour", settings.effectiveClockOutTime.hour)
+            putExtra("extra_minute", settings.effectiveClockOutTime.minute)
+        }
+
+        val resumeAlarmIntent = Intent(context, DebugFiveSecondClockInReceiver::class.java).apply {
+            putExtra("alarm_type", "resume")
+            putExtra("is_debug_trigger", false)
+            putExtra("extra_hour", settings.clockInTime.plusHours(2).hour)
+            putExtra("extra_minute", settings.clockInTime.plusHours(2).minute)
+        }
+
+        val nextClockInAlarm = findNextTrigger(
+            now = now,
+            activeDays = settings.activeDays,
+            targetTime = settings.clockInTime.minusMinutes(WorkScheduleSettings.CLOCK_IN_LEAD_MINUTES),
+            skipTodayIf = settings.isClockInCompletedFor(today),
+            repeatEvery30MinutesUntilChecked = !settings.isClockInCompletedFor(today)
+        )
+
         if (nextClockInAlarm != null) {
             scheduleExactOrIdle(
                 context = context,
-                requestCode = 9992,
+                requestCode = REQ_CLOCK_IN_ALARM,
                 intent = clockInAlarmIntent,
                 triggerAtMillis = nextClockInAlarm.toInstant().toEpochMilli()
             )
         } else {
-            cancelAlarm(context, 9992, clockInAlarmIntent)
+            cancelAlarm(context, REQ_CLOCK_IN_ALARM, clockInAlarmIntent)
         }
 
         val nextClockOutAlarm = findNextTrigger(
             now = now,
             activeDays = settings.activeDays,
             targetTime = settings.effectiveClockOutTime.plusMinutes(WorkScheduleSettings.CLOCK_OUT_AFTER_MINUTES),
-            skipTodayIf = settings.isClockOutCompletedFor(today)
+            skipTodayIf = settings.isClockOutCompletedFor(today),
+            repeatEvery30MinutesUntilChecked = !settings.isClockOutCompletedFor(today)
         )
 
         if (nextClockOutAlarm != null) {
             scheduleExactOrIdle(
                 context = context,
-                requestCode = 9993,
+                requestCode = REQ_CLOCK_OUT_ALARM,
                 intent = clockOutAlarmIntent,
                 triggerAtMillis = nextClockOutAlarm.toInstant().toEpochMilli()
             )
         } else {
-            cancelAlarm(context, 9993, clockOutAlarmIntent)
+            cancelAlarm(context, REQ_CLOCK_OUT_ALARM, clockOutAlarmIntent)
+        }
+
+        if (!settings.isResumeCompletedFor(today) && today.dayOfWeek in settings.activeDays) {
+            val thirtyMinMillis = System.currentTimeMillis() + 30L * 60_000L
+            scheduleExactOrIdle(
+                context = context,
+                requestCode = REQ_RESUME_ALARM,
+                intent = resumeAlarmIntent,
+                triggerAtMillis = thirtyMinMillis
+            )
+        } else {
+            cancelAlarm(context, REQ_RESUME_ALARM, resumeAlarmIntent)
         }
     }
 
@@ -281,17 +385,24 @@ object DebugNotificationHelper {
         now: ZonedDateTime,
         activeDays: Set<DayOfWeek>,
         targetTime: LocalTime,
-        skipTodayIf: Boolean
+        skipTodayIf: Boolean,
+        repeatEvery30MinutesUntilChecked: Boolean
     ): ZonedDateTime? {
         if (activeDays.isEmpty()) return null
-        for (offset in 0L..14L) {
-            val candidateDate: LocalDate = now.toLocalDate().plusDays(offset)
-            if (candidateDate.dayOfWeek !in activeDays) continue
-            if (offset == 0L && skipTodayIf) continue
-            val candidateDt = ZonedDateTime.of(candidateDate, targetTime, now.zone)
-            if (candidateDt.isAfter(now)) {
-                return candidateDt
+        val today = now.toLocalDate()
+        if (today.dayOfWeek in activeDays && !skipTodayIf) {
+            val baseToday = ZonedDateTime.of(today, targetTime, now.zone)
+            if (baseToday.isAfter(now)) {
+                return baseToday
             }
+            if (repeatEvery30MinutesUntilChecked) {
+                return now.plusMinutes(30L)
+            }
+        }
+        for (offset in 1L..14L) {
+            val candidateDate: LocalDate = today.plusDays(offset)
+            if (candidateDate.dayOfWeek !in activeDays) continue
+            return ZonedDateTime.of(candidateDate, targetTime, now.zone)
         }
         return null
     }

@@ -167,6 +167,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val resumeSlots = WorkScheduleCalculator.upcomingResumeSlotsForDate(today, now, normalized)
             val shouldShowDisclaimer = normalized.acknowledgedDisclaimerVersionCode != BuildConfig.VERSION_CODE
 
+            if (today.dayOfWeek in normalized.activeDays && !normalized.isResumeCompletedFor(today)) {
+                DebugNotificationHelper.showResumeAlarmNow(context, normalized)
+            }
+
             _uiState.update { state ->
                 state.copy(
                     today = today,
@@ -519,11 +523,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val today = LocalDate.now(ZoneId.systemDefault())
         viewModelScope.launch {
             val updated = repository.setResumeCompletedForDate(today, completed)
+            val appContext = getApplication<Application>()
             if (completed) {
                 scheduler.cancelAllResumeReminders()
             } else {
                 scheduler.syncResumeReminders(settings = updated)
             }
+            DebugNotificationHelper.syncClockInAndClockOutAlarms(appContext, updated)
         }
     }
 
