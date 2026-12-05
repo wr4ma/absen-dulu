@@ -9,7 +9,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -28,12 +27,7 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-            val systemDark = isSystemInDarkTheme()
-            val useDarkTheme = when (uiState.settings.themeMode) {
-                ThemeMode.SYSTEM -> systemDark
-                ThemeMode.LIGHT -> false
-                ThemeMode.DARK -> true
-            }
+            val useDarkTheme = uiState.settings.themeMode == ThemeMode.DARK
 
             AbsenDuluAhTheme(darkTheme = useDarkTheme) {
                 val notificationPermissionLauncher = rememberLauncherForActivityResult(
@@ -69,7 +63,8 @@ class MainActivity : ComponentActivity() {
                         onChangeSummaryMonth = viewModel::onChangeSummaryMonth,
                         onSelectSummaryDate = viewModel::onSelectSummaryDate,
                         onAcknowledgeDisclaimer = viewModel::onAcknowledgeDisclaimer,
-                        onDebugTriggerInstantNotification = viewModel::onDebugTriggerInstantNotification,
+                        onDebugTriggerClockInAlarm = viewModel::onDebugTriggerClockInAlarmTest,
+                        onDebugTriggerClockOutAlarm = viewModel::onDebugTriggerClockOutAlarmTest,
                         onDebugTrigger5SecondHomeClockInNotification = {
                             viewModel.onDebugSchedule5SecondClockInNotification()
                             val homeIntent = Intent(Intent.ACTION_MAIN).apply {
@@ -103,6 +98,7 @@ class MainActivity : ComponentActivity() {
                         onDismissPermissionsDialog = viewModel::onDismissPermissionsDialog,
                         onOpenSettings = viewModel::onOpenSettings,
                         onDismissSettings = viewModel::onDismissSettings,
+                        onToggleThemeMode = viewModel::onToggleThemeMode,
                         onThemeModeSelected = viewModel::onThemeModeSelected,
                         onRequestResetConfirmation = viewModel::onRequestResetConfirmation,
                         onDismissResetConfirmation = viewModel::onDismissResetConfirmation,

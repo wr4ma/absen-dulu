@@ -199,19 +199,29 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun onDebugTriggerInstantNotification() {
+    fun onDebugTriggerClockInAlarmTest() {
         val context = getApplication<Application>()
-        DebugNotificationHelper.showInstantTestNotification(
+        DebugNotificationHelper.showInstantClockInTestAlarm(
             context = context,
             clockInTime = _uiState.value.settings.clockInTime
         )
     }
 
+    fun onDebugTriggerClockOutAlarmTest() {
+        val context = getApplication<Application>()
+        DebugNotificationHelper.showInstantClockOutTestAlarm(
+            context = context,
+            clockOutTime = _uiState.value.settings.effectiveClockOutTime
+        )
+    }
+
     fun onDebugSchedule5SecondClockInNotification() {
         val context = getApplication<Application>()
+        val currentSettings = _uiState.value.settings
+        DebugNotificationHelper.syncClockInAndClockOutAlarms(context, currentSettings)
         DebugNotificationHelper.scheduleFiveSecondClockInAlarm(
             context = context,
-            clockInTime = _uiState.value.settings.clockInTime
+            settings = currentSettings
         )
         _uiState.update {
             it.copy(
@@ -235,6 +245,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun onDismissSettings() {
         _uiState.update { it.copy(showSettingsDialog = false) }
+    }
+
+    fun onToggleThemeMode() {
+        val nextMode = _uiState.value.settings.themeMode.toggled()
+        viewModelScope.launch {
+            repository.updateThemeMode(nextMode)
+        }
     }
 
     fun onThemeModeSelected(mode: ThemeMode) {

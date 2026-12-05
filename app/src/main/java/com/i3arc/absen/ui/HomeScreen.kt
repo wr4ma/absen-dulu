@@ -33,12 +33,15 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.AccessTime
+import androidx.compose.material.icons.filled.Alarm
 import androidx.compose.material.icons.filled.BatteryChargingFull
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.OpenInBrowser
@@ -63,7 +66,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -126,7 +128,8 @@ fun HomeScreen(
     onChangeSummaryMonth: (YearMonth) -> Unit = {},
     onSelectSummaryDate: (LocalDate) -> Unit = {},
     onAcknowledgeDisclaimer: () -> Unit = {},
-    onDebugTriggerInstantNotification: () -> Unit = {},
+    onDebugTriggerClockInAlarm: () -> Unit = {},
+    onDebugTriggerClockOutAlarm: () -> Unit = {},
     onDebugTrigger5SecondHomeClockInNotification: () -> Unit = {},
     onClockInChanged: (LocalTime) -> Unit,
     onManualClockOutToggled: (Boolean) -> Unit,
@@ -142,6 +145,7 @@ fun HomeScreen(
     onDismissPermissionsDialog: () -> Unit = {},
     onOpenSettings: () -> Unit = {},
     onDismissSettings: () -> Unit = {},
+    onToggleThemeMode: () -> Unit = {},
     onThemeModeSelected: (ThemeMode) -> Unit = {},
     onRequestResetConfirmation: () -> Unit,
     onDismissResetConfirmation: () -> Unit,
@@ -186,6 +190,8 @@ fun HomeScreen(
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
+        containerColor = MaterialTheme.colorScheme.background,
+        contentColor = MaterialTheme.colorScheme.onBackground,
         topBar = {
             TopAppBar(
                 title = {
@@ -293,6 +299,9 @@ fun HomeScreen(
 
     if (uiState.showDisclaimerDialog) {
         AlertDialog(
+            containerColor = MaterialTheme.colorScheme.surface,
+            titleContentColor = MaterialTheme.colorScheme.onSurface,
+            textContentColor = MaterialTheme.colorScheme.onSurface,
             onDismissRequest = {},
             properties = DialogProperties(
                 dismissOnBackPress = false,
@@ -330,6 +339,9 @@ fun HomeScreen(
 
     if (uiState.showPermissionsDialog && !uiState.allPermissionsGranted) {
         AlertDialog(
+            containerColor = MaterialTheme.colorScheme.surface,
+            titleContentColor = MaterialTheme.colorScheme.onSurface,
+            textContentColor = MaterialTheme.colorScheme.onSurface,
             onDismissRequest = onDismissPermissionsDialog,
             title = { Text("Perizinan Aplikasi") },
             text = {
@@ -338,7 +350,7 @@ fun HomeScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Text(
-                        text = "Berikan semua izin berikut agar notifikasi tepat waktu dan akses lokasi absensi tidak terhambat sistem:",
+                        text = "Berikan semua izin berikut agar alarm pengingat dan akses lokasi absensi berjalan lancar:",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -357,7 +369,7 @@ fun HomeScreen(
                     PermissionActionItem(
                         icon = Icons.Default.NotificationsActive,
                         title = "Izin Notifikasi",
-                        description = "Menampilkan pengingat clock-in dan pengisian resume.",
+                        description = "Menampilkan alarm pengingat clock-in, clock-out, dan resume.",
                         granted = uiState.hasNotificationPermission,
                         actionLabel = "Izinkan Notifikasi",
                         onAction = onRequestNotificationPermission
@@ -368,7 +380,7 @@ fun HomeScreen(
                     PermissionActionItem(
                         icon = Icons.Default.AccessTime,
                         title = "Alarm Tepat Waktu",
-                        description = "Menjaga alarm berbunyi tepat di menit yang dijadwalkan.",
+                        description = "Menjaga alarm 1 layar berbunyi tepat di menit yang dijadwalkan.",
                         granted = uiState.canScheduleExactAlarms,
                         actionLabel = "Izinkan Alarm",
                         onAction = openExactAlarmSettings
@@ -395,153 +407,201 @@ fun HomeScreen(
     }
 
     if (uiState.showSettingsDialog) {
+        val isDark = settings.themeMode == ThemeMode.DARK
         AlertDialog(
+            containerColor = MaterialTheme.colorScheme.surface,
+            titleContentColor = MaterialTheme.colorScheme.onSurface,
+            textContentColor = MaterialTheme.colorScheme.onSurface,
             onDismissRequest = onDismissSettings,
-            title = { Text("Pengaturan Aplikasi") },
+            title = {
+                Text(
+                    text = "Settings",
+                    fontWeight = FontWeight.Bold
+                )
+            },
             text = {
                 Column(
                     modifier = Modifier.verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    Text(
-                        text = "Tema Tampilan",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    ThemeMode.entries.forEach { mode ->
+                    // Grup 1: Tampilan Tema (Sederhana Light / Dark)
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .defaultMinSize(minHeight = 48.dp)
-                                .clickable { onThemeModeSelected(mode) },
-                            verticalAlignment = Alignment.CenterVertically
+                                .defaultMinSize(minHeight = 52.dp)
+                                .clickable { onToggleThemeMode() }
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            RadioButton(
-                                selected = settings.themeMode == mode,
-                                onClick = { onThemeModeSelected(mode) }
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(
+                                    imageVector = if (isDark) Icons.Default.DarkMode else Icons.Default.LightMode,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                                Column {
+                                    Text(
+                                        text = "Mode Tema: ${if (isDark) "Dark" else "Light"}",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    Text(
+                                        text = if (isDark) "Aktif: Dark Mode" else "Aktif: Light Mode",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                            Switch(
+                                checked = isDark,
+                                onCheckedChange = { onThemeModeSelected(if (it) ThemeMode.DARK else ThemeMode.LIGHT) },
+                                modifier = Modifier
+                                    .testTag("theme_mode_switch")
+                                    .semantics { contentDescription = "Ganti tema Light atau Dark" }
                             )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = mode.label,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.Medium
-                                )
-                                Text(
-                                    text = mode.description,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                        }
+                    }
+
+                    // Grup 2: Debug Alarm Clock-in & Clock-out
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = "Debug Alarm",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "Menguji jalur alarm 1 layar yang sama dengan jadwal asli (-10m clock-in & +5m clock-out).",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+
+                            OutlinedButton(
+                                onClick = onDebugTriggerClockInAlarm,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("debug_clock_in_alarm_button")
+                            ) {
+                                Icon(Icons.Default.Alarm, contentDescription = null)
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("Test Alarm Clock-in")
+                            }
+
+                            OutlinedButton(
+                                onClick = onDebugTriggerClockOutAlarm,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("debug_clock_out_alarm_button")
+                            ) {
+                                Icon(Icons.Default.NotificationsActive, contentDescription = null)
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("Test Alarm Clock-out")
+                            }
+
+                            OutlinedButton(
+                                onClick = onDebugTrigger5SecondHomeClockInNotification,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("debug_5s_home_notification_button")
+                            ) {
+                                Icon(Icons.Default.BugReport, contentDescription = null)
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("Ke Home & Alarm Clock-in 5 Detik")
                             }
                         }
                     }
 
-                    HorizontalDivider()
-
-                    Text(
-                        text = "Pembaruan Aplikasi (v${BuildConfig.VERSION_NAME})",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    if (availableUpdate != null) {
-                        Button(
-                            onClick = onOpenUpdateDialog,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("settings_update_button")
+                    // Grup 3: Update, Reset, & Info Developer
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Icon(Icons.Default.SystemUpdate, contentDescription = null)
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("Update ke v${availableUpdate.versionName}")
+                            Text(
+                                text = "Aplikasi & Data",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold
+                            )
+
+                            if (availableUpdate != null) {
+                                Button(
+                                    onClick = onOpenUpdateDialog,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("settings_update_button")
+                                ) {
+                                    Icon(Icons.Default.SystemUpdate, contentDescription = null)
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text("Update ke v${availableUpdate.versionName}")
+                                }
+                            } else {
+                                OutlinedButton(
+                                    onClick = onCheckForUpdate,
+                                    enabled = !uiState.isCheckingUpdate && !uiState.isDownloadingUpdate,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("settings_update_button")
+                                ) {
+                                    Icon(Icons.Default.SystemUpdate, contentDescription = null)
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(if (uiState.isCheckingUpdate) "Mengecek Update..." else "Cek Update Aplikasi")
+                                }
+                            }
+
+                            uiState.updateStatusMessage?.let { msg ->
+                                Text(
+                                    text = msg,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+
+                            OutlinedButton(
+                                onClick = onRequestResetConfirmation,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("settings_reset_button")
+                            ) {
+                                Icon(Icons.Default.RestartAlt, contentDescription = null)
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("Reset Pengaturan")
+                            }
+
+                            HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+
+                            Text(
+                                text = "Developer: wr4ma (v${BuildConfig.VERSION_NAME})\nGitHub: https://github.com/wr4ma/absen-dulu",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
-                    } else {
-                        OutlinedButton(
-                            onClick = onCheckForUpdate,
-                            enabled = !uiState.isCheckingUpdate && !uiState.isDownloadingUpdate,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("settings_update_button")
-                        ) {
-                            Icon(Icons.Default.SystemUpdate, contentDescription = null)
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(if (uiState.isCheckingUpdate) "Mengecek Update..." else "Cek Update Aplikasi")
-                        }
-                    }
-                    uiState.updateStatusMessage?.let { msg ->
-                        Text(
-                            text = msg,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                    }
-
-                    HorizontalDivider()
-
-                    Text(
-                        text = "Menu Debug",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Text(
-                        text = "Gunakan tombol di bawah untuk menguji notifikasi pengingat secara langsung:",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    OutlinedButton(
-                        onClick = onDebugTriggerInstantNotification,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("debug_instant_notification_button")
-                    ) {
-                        Icon(Icons.Default.NotificationsActive, contentDescription = null)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("1. Test Munculkan Notifikasi Sekarang")
-                    }
-                    OutlinedButton(
-                        onClick = onDebugTrigger5SecondHomeClockInNotification,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("debug_5s_home_notification_button")
-                    ) {
-                        Icon(Icons.Default.BugReport, contentDescription = null)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("2. Kembali ke Home & Notif Clock-in 5 Detik")
-                    }
-
-                    HorizontalDivider()
-
-                    Text(
-                        text = "Kontak Developer",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Text(
-                        text = "Developer: wr4ma\nGitHub: https://github.com/wr4ma/absen-dulu",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-
-                    HorizontalDivider()
-
-                    Text(
-                        text = "Data & Jadwal",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    OutlinedButton(
-                        onClick = onRequestResetConfirmation,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("settings_reset_button")
-                    ) {
-                        Icon(Icons.Default.RestartAlt, contentDescription = null)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("Reset Pengaturan")
                     }
                 }
             },
@@ -555,6 +615,9 @@ fun HomeScreen(
 
     if (uiState.showUpdateDialog && availableUpdate != null) {
         AlertDialog(
+            containerColor = MaterialTheme.colorScheme.surface,
+            titleContentColor = MaterialTheme.colorScheme.onSurface,
+            textContentColor = MaterialTheme.colorScheme.onSurface,
             onDismissRequest = onDismissUpdateDialog,
             title = {
                 Text("Pembaruan Tersedia • v${availableUpdate.versionName}")
@@ -617,6 +680,9 @@ fun HomeScreen(
 
     if (uiState.showResetConfirmation) {
         AlertDialog(
+            containerColor = MaterialTheme.colorScheme.surface,
+            titleContentColor = MaterialTheme.colorScheme.onSurface,
+            textContentColor = MaterialTheme.colorScheme.onSurface,
             onDismissRequest = onDismissResetConfirmation,
             title = { Text("Reset Pengaturan?") },
             text = {
@@ -769,7 +835,7 @@ private fun HomeTabContent(
                                 color = MaterialTheme.colorScheme.onErrorContainer
                             )
                             Text(
-                                text = "Aktifkan lokasi, notifikasi, alarm tepat waktu, dan pengecualian baterai agar alarm pengingat serta absensi berjalan lancar.",
+                                text = "Aktifkan lokasi, notifikasi, alarm tepat waktu, dan pengecualian baterai agar alarm 1 layar serta absensi berjalan lancar.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onErrorContainer
                             )
@@ -791,7 +857,7 @@ private fun HomeTabContent(
             }
         }
 
-        // 2. [Absen] — Clock-in & Clock-out + Alarm 10m sebelum & 5m sesudah + Checkbox penanda
+        // 2. [Absen]
         Card(
             modifier = Modifier
                 .fillMaxWidth()
@@ -846,7 +912,6 @@ private fun HomeTabContent(
                     }
                 }
 
-                // Checkbox penanda sudah Clock-in
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -911,7 +976,6 @@ private fun HomeTabContent(
                     }
                 }
 
-                // Checkbox penanda sudah Clock-out
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -979,7 +1043,7 @@ private fun HomeTabContent(
                             color = MaterialTheme.colorScheme.onPrimaryContainer
                         )
                         Text(
-                            text = "Alarm aktif: Clock-in ${clockInAlarmTime.format(timeFormatter)} (-10m) & Clock-out ${clockOutAlarmTime.format(timeFormatter)} (+5m)",
+                            text = "Alarm 1 layar: Clock-in ${clockInAlarmTime.format(timeFormatter)} (-10m) & Clock-out ${clockOutAlarmTime.format(timeFormatter)} (+5m)",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onPrimaryContainer
                         )

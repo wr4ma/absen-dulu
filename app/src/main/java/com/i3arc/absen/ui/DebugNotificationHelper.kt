@@ -10,7 +10,6 @@ import android.content.Intent
 import android.media.AudioAttributes
 import android.media.RingtoneManager
 import android.os.Build
-import android.os.PowerManager
 import androidx.core.app.NotificationCompat
 import com.i3arc.absen.domain.WorkScheduleSettings
 import java.time.DayOfWeek
@@ -22,35 +21,35 @@ import java.time.format.DateTimeFormatter
 
 private const val ALARM_CHANNEL_ID = "absen_clock_alarm_channel"
 private const val ALARM_CHANNEL_NAME = "Alarm Clock-in & Clock-out"
-private const val DEBUG_NOTIF_ID_INSTANT = 9901
-private const val DEBUG_NOTIF_ID_5S = 9902
+private const val DEBUG_NOTIF_ID_CLOCK_IN = 9901
+private const val DEBUG_NOTIF_ID_CLOCK_OUT = 9902
 private const val CLOCK_IN_ALARM_ID = 9910
 private const val CLOCK_OUT_ALARM_ID = 9911
 
 class DebugFiveSecondClockInReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val type = intent.getStringExtra("alarm_type") ?: "clock_in"
+        val isDebug = intent.getBooleanExtra("is_debug_trigger", false)
         val hour = intent.getIntExtra("extra_hour", 8).coerceIn(0, 23)
         val minute = intent.getIntExtra("extra_minute", 0).coerceIn(0, 59)
         val formattedTime = LocalTime.of(hour, minute).format(DateTimeFormatter.ofPattern("HH:mm"))
 
         if (type == "clock_out") {
-            DebugNotificationHelper.postAlarmNotification(
+            DebugNotificationHelper.triggerFullScreenAlarm(
                 context = context,
-                notificationId = CLOCK_OUT_ALARM_ID,
+                notificationId = if (isDebug) DEBUG_NOTIF_ID_CLOCK_OUT else CLOCK_OUT_ALARM_ID,
                 alarmType = "clock_out",
                 targetTime = formattedTime,
-                title = "Waktunya Clock-out ($formattedTime)",
+                title = "Alarm Clock-out ($formattedTime)",
                 body = "Sudah lewat 5 menit dari jam clock-out ($formattedTime). Masuk ke aplikasi dan lakukan clock-out."
             )
         } else {
-            val notifId = if (intent.getBooleanExtra("is_debug_5s", false)) DEBUG_NOTIF_ID_5S else CLOCK_IN_ALARM_ID
-            DebugNotificationHelper.postAlarmNotification(
+            DebugNotificationHelper.triggerFullScreenAlarm(
                 context = context,
-                notificationId = notifId,
+                notificationId = if (isDebug) DEBUG_NOTIF_ID_CLOCK_IN else CLOCK_IN_ALARM_ID,
                 alarmType = "clock_in",
                 targetTime = formattedTime,
-                title = "Waktunya Clock-in ($formattedTime)",
+                title = "Alarm Clock-in ($formattedTime)",
                 body = "10 menit menuju jam clock-in ($formattedTime). Masuk ke aplikasi dan lakukan clock-in."
             )
         }
@@ -74,7 +73,7 @@ object DebugNotificationHelper {
                 ALARM_CHANNEL_NAME,
                 NotificationManager.IMPORTANCE_HIGH
             ).apply {
-                description = "Alarm pengingat clock-in (10 menit sebelum) dan clock-out (5 menit sesudah)"
+                description = "Alarm 1 layar penuh clock-in (10 menit sebelum) dan clock-out (5 menit sesudah)"
                 enableVibration(true)
                 vibrationPattern = longArrayOf(0L, 600L, 300L, 600L)
                 setSound(alarmSound, audioAttrs)
@@ -83,7 +82,7 @@ object DebugNotificationHelper {
         }
     }
 
-    fun postAlarmNotification(
+    fun triggerFullScreenAlarm(
         context: Context,
         notificationId: Int,
         alarmType: String,
@@ -93,9 +92,11 @@ object DebugNotificationHelper {
     ) {
         ensureChannel(context)
         val fullScreenIntent = Intent(context, AlarmTriggerActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or
-                Intent.FLAG_ACTIVITY_CLEAR_TOP or
-                Intent.FLAG_ACTIVITY_SINGLE_TOP
+            addFlags(
+                Intent.FLAG_ACTIVITY_NEW_TASK or
+                    Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                    Intent.FLAG_ACTIVITY_SINGLE_TOP
+            )
             putExtra("alarm_type", alarmType)
             putExtra("target_time", targetTime)
             putExtra("alarm_title", title)
@@ -130,35 +131,45 @@ object DebugNotificationHelper {
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         manager.notify(notificationId, notification)
 
-        val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
-        if (pm?.isInteractive == true) {
-            runCatching { context.startActivity(fullScreenIntent) }
-        }
+        // Selalu buka layar 1 layar penuh alarm saat alarm terpicu (baik layar menyala maupun terkunci)
+        runCatching { context.startActivity(fullScreenIntent) }
     }
 
-    fun showInstantTestNotification(context: Context, clockInTime: LocalTime) {
+    fun showInstantClockInTestAlarm(context: Context, clockInTime: LocalTime) {
         val formatted = clockInTime.format(DateTimeFormatter.ofPattern("HH:mm"))
-        postAlarmNotification(
+        triggerFullScreenAlarm(
             context = context,
-            notificationId = DEBUG_NOTIF_ID_INSTANT,
+            notificationId = DEBUG_NOTIF_ID_CLOCK_IN,
             alarmType = "clock_in",
             targetTime = formatted,
-            title = "Test Alarm Clock-in ($formatted)",
-            body = "Alarm 1 layar uji coba berhasil muncul. Jadwal clock-in Anda pukul $formatted."
+            title = "Alarm Clock-in ($formatted)",
+            body = "10 menit menuju jam clock-in ($formatted). Masuk ke aplikasi dan lakukan clock-in."
         )
     }
 
-    fun scheduleFiveSecondClockInAlarm(context: Context, clockInTime: LocalTime) {
-        val intent = Intent(context, DebugFiveSecondClockInReceiver::class.java).apply {
+    fun showInstantClockOutTestAlarm(context: Context, clockOutTime: LocalTime) {
+        val formatted = clockOutTime.format(DateTimeFormatter.ofPattern("HH:mm"))
+        triggerFullScreenAlarm(
+            context = context,
+            notificationId = DEBUG_NOTIF_ID_CLOCK_OUT,
+            alarmType = "clock_out",
+            targetTime = formatted,
+            title = "Alarm Clock-out ($formatted)",
+            body = "Sudah lewat 5 menit dari jam clock-out ($formatted). Masuk ke aplikasi dan lakukan clock-out."
+        )
+    }
+
+    fun scheduleFiveSecondClockInAlarm(context: Context, settings: WorkScheduleSettings) {
+        val alarmIntent = Intent(context, DebugFiveSecondClockInReceiver::class.java).apply {
             putExtra("alarm_type", "clock_in")
-            putExtra("is_debug_5s", true)
-            putExtra("extra_hour", clockInTime.hour)
-            putExtra("extra_minute", clockInTime.minute)
+            putExtra("is_debug_trigger", true)
+            putExtra("extra_hour", settings.clockInTime.hour)
+            putExtra("extra_minute", settings.clockInTime.minute)
         }
         scheduleExactOrIdle(
             context = context,
             requestCode = 9991,
-            intent = intent,
+            intent = alarmIntent,
             triggerAtMillis = System.currentTimeMillis() + 5_000L
         )
     }
@@ -177,12 +188,14 @@ object DebugNotificationHelper {
 
         val clockOutAlarmIntent = Intent(context, DebugFiveSecondClockInReceiver::class.java).apply {
             putExtra("alarm_type", "clock_out")
+            putExtra("is_debug_trigger", false)
             putExtra("extra_hour", settings.effectiveClockOutTime.hour)
             putExtra("extra_minute", settings.effectiveClockOutTime.minute)
         }
 
         val clockInAlarmIntent = Intent(context, DebugFiveSecondClockInReceiver::class.java).apply {
             putExtra("alarm_type", "clock_in")
+            putExtra("is_debug_trigger", false)
             putExtra("extra_hour", settings.clockInTime.hour)
             putExtra("extra_minute", settings.clockInTime.minute)
         }

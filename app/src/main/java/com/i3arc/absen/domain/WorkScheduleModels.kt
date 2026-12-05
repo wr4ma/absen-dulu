@@ -10,14 +10,19 @@ enum class HomeTab(val label: String) {
     SUMMARY("Summary")
 }
 
-enum class ThemeMode(val label: String, val description: String) {
-    SYSTEM("Ikuti Sistem (Default)", "Otomatis menyesuaikan tema perangkat"),
-    LIGHT("Light Mode", "Tampilan terang setiap saat"),
-    DARK("Dark Mode", "Tampilan gelap setiap saat");
+enum class ThemeMode(val label: String) {
+    LIGHT("Light"),
+    DARK("Dark");
+
+    fun toggled(): ThemeMode = if (this == LIGHT) DARK else LIGHT
 
     companion object {
-        fun fromName(name: String?): ThemeMode =
-            entries.find { it.name == name } ?: SYSTEM
+        fun fromName(name: String?): ThemeMode = when (name) {
+            DARK.name -> DARK
+            LIGHT.name -> LIGHT
+            "SYSTEM" -> LIGHT
+            else -> LIGHT
+        }
     }
 }
 
@@ -82,7 +87,7 @@ data class WorkScheduleSettings(
     val clockInCompletedDate: String? = null,
     val clockOutCompletedDate: String? = null,
     val resumeCompletedDate: String? = null,
-    val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val themeMode: ThemeMode = ThemeMode.LIGHT,
     val acknowledgedDisclaimerVersionCode: Int = 0,
     val dailyRecords: Map<LocalDate, DailyAttendanceRecord> = emptyMap()
 ) {

@@ -15,12 +15,10 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -67,11 +65,22 @@ class AlarmTriggerActivity : ComponentActivity() {
         }
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
-        val alarmType = intent?.getStringExtra("alarm_type") ?: "clock_in"
-        val title = intent?.getStringExtra("alarm_title") ?: "Alarm Absen"
-        val body = intent?.getStringExtra("alarm_body")
+        renderAlarmUi(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        stopAlarmSoundAndVibration()
+        renderAlarmUi(intent)
+    }
+
+    private fun renderAlarmUi(sourceIntent: Intent?) {
+        val alarmType = sourceIntent?.getStringExtra("alarm_type") ?: "clock_in"
+        val title = sourceIntent?.getStringExtra("alarm_title") ?: "Alarm Absen"
+        val body = sourceIntent?.getStringExtra("alarm_body")
             ?: "Waktunya melakukan absensi di aplikasi Absen dulu ah!."
-        val targetTime = intent?.getStringExtra("target_time") ?: "--:--"
+        val targetTime = sourceIntent?.getStringExtra("target_time") ?: "--:--"
 
         startAlarmSoundAndVibration()
 
