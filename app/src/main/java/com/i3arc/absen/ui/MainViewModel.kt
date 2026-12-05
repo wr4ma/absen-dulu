@@ -484,6 +484,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun markMyRobinNotLoggedInForToday() {
+        val today = LocalDate.now(ZoneId.systemDefault())
+        viewModelScope.launch {
+            repository.setMyRobinLoggedInForDate(today, false)
+        }
+    }
+
     fun onDismissBpoidRequiresMyRobinDialog() {
         _uiState.update { it.copy(showBpoidRequiresMyRobinDialog = false) }
     }

@@ -498,7 +498,7 @@ fun ServiceWebViewScreen(
                                             if (cleaned.isEmpty() || cleaned == "null") return
                                             val jsonStr = runCatching {
                                                 if (cleaned.startsWith(""") && cleaned.endsWith(""")) {
-                                                    JSONObject("{"v":$cleaned}").getString("v")
+                                                    JSONObject("{\"v\":$cleaned}").getString("v")
                                                 } else {
                                                     cleaned
                                                 }
