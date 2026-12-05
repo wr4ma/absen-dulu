@@ -537,21 +537,6 @@ fun configureSecureWebView(webView: WebView) {
 fun flushWebViewCookies() {
     runCatching {
         CookieManager.getInstance().flush()
-                        if (destination == ServiceDestination.MY_ROBIN) {
-                            val loadedUrl = url.orEmpty()
-                            val cookies = runCatching { CookieManager.getInstance().getCookie(loadedUrl) }.getOrNull().orEmpty()
-                            val hasSessionCookie = cookies.contains("token", ignoreCase = true) ||
-                                cookies.contains("session", ignoreCase = true) ||
-                                cookies.contains("jwt", ignoreCase = true) ||
-                                cookies.contains("auth", ignoreCase = true)
-                            val looksAuthenticatedRoute = loadedUrl.contains("mitra.myrobin.id") &&
-                                !loadedUrl.contains("/login", ignoreCase = true) &&
-                                !loadedUrl.contains("/sign-in", ignoreCase = true) &&
-                                (hasSessionCookie || loadedUrl.contains("/dashboard", ignoreCase = true) || loadedUrl.contains("/attendance", ignoreCase = true) || loadedUrl.contains("/home", ignoreCase = true) || loadedUrl.length > "https://mitra.myrobin.id/".length)
-                            if (looksAuthenticatedRoute) {
-                                onMyRobinSessionDetected()
-                            }
-                        }
     }
 }
 
