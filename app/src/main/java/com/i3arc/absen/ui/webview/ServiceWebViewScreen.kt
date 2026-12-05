@@ -184,6 +184,33 @@ fun ServiceWebViewScreen(
             pendingGeoOrigin = null
             pendingGeoCallback = null
             flushWebViewCookies()
+                        if (destination == ServiceDestination.MY_ROBIN) {
+                            val loadedUrl = url.orEmpty()
+                            val isLoginRoute = loadedUrl.contains("/login", ignoreCase = true) ||
+                                loadedUrl.contains("/sign-in", ignoreCase = true) ||
+                                loadedUrl.contains("/signin", ignoreCase = true) ||
+                                loadedUrl.contains("/auth", ignoreCase = true)
+                            if (loadedUrl.contains("mitra.myrobin.id") && !isLoginRoute) {
+                                onMyRobinSessionDetected()
+                            }
+                            runCatching {
+                                view?.evaluateJavascript(
+                                    """
+                                    (function() {
+                                      var txt = (document.body && document.body.innerText) ? document.body.innerText : '';
+                                      if (txt.indexOf('Absen Masuk') !== -1 || txt.indexOf('Absen Pulang') !== -1 || txt.indexOf('Aktivitas Anda') !== -1 || txt.indexOf('Ajukan Izin') !== -1) {
+                                        return 'LOGGED_IN';
+                                      }
+                                      return 'UNKNOWN';
+                                    })();
+                                    """.trimIndent()
+                                ) { result ->
+                                    if (result != null && result.contains("LOGGED_IN")) {
+                                        onMyRobinSessionDetected()
+                                    }
+                                }
+                            }
+                        }
         }
     }
 
