@@ -437,35 +437,63 @@ fun ServiceWebViewScreen(
                                               }
                                               var looksLoggedInScreen =
                                                 txt.indexOf('Perusahaan Anda bekerja') !== -1 ||
+                                                txt.indexOf('Pilih Perusahaan') !== -1 ||
                                                 (txt.indexOf('Absen Masuk') !== -1 && txt.indexOf('Absen Pulang') !== -1) ||
                                                 (txt.indexOf('Beranda') !== -1 && txt.indexOf('Absensi') !== -1 && txt.indexOf('Pembayaran') !== -1);
                                               if (!looksLoggedInScreen) {
                                                 return JSON.stringify({ status: 'UNKNOWN' });
                                               }
-                                              var lines = txt.split('\n').map(function(s) { return s.trim(); }).filter(Boolean);
+                                              var lines = txt.split('
+').map(function(s) { return s.trim(); }).filter(Boolean);
                                               var idLine = '';
                                               var jobLine = '';
                                               var fullName = '';
                                               for (var i = 0; i < lines.length; i++) {
-                                                if (/^ID-\d+/i.test(lines[i])) {
-                                                  idLine = lines[i];
+                                                var idMatch = lines[i].match(/ID-\d+/i);
+                                                if (idMatch) {
+                                                  idLine = idMatch[0].toUpperCase();
                                                   break;
                                                 }
                                               }
                                               var compIdx = lines.indexOf('Perusahaan Anda bekerja');
+                                              if (compIdx === -1) {
+                                                compIdx = lines.indexOf('Pilih Perusahaan');
+                                              }
                                               if (compIdx > 0) {
                                                 for (var j = compIdx - 1; j >= 0; j--) {
                                                   var cand = lines[j];
-                                                  if (cand.indexOf('Pukul:') === -1 && cand.indexOf('202') === -1 && cand.length >= 3) {
-                                                    fullName = cand;
+                                                  if (cand === 'Halo,' || cand === 'Ganti Foto Profil' || cand.indexOf('Pukul:') !== -1 || cand.indexOf('202') !== -1 || cand.length < 3) {
+                                                    continue;
+                                                  }
+                                                  fullName = cand;
+                                                  break;
+                                                }
+                                              }
+                                              if (!fullName) {
+                                                for (var h = 0; h < lines.length; h++) {
+                                                  if (lines[h] === 'Halo,' && h + 1 < lines.length) {
+                                                    var nextCand = lines[h + 1].trim();
+                                                    if (nextCand.length >= 3 && nextCand !== 'Ganti Foto Profil') {
+                                                      fullName = nextCand;
+                                                      break;
+                                                    }
+                                                  }
+                                                }
+                                              }
+                                              if (!fullName) {
+                                                var headerEls = document.querySelectorAll('header h1, header h2, header h3, header span, header p, nav h1, nav h2, nav h3');
+                                                for (var g = 0; g < headerEls.length; g++) {
+                                                  var hText = (headerEls[g].innerText || '').trim();
+                                                  if (hText.length >= 3 && hText.length <= 45 && hText.indexOf('Pukul:') === -1 && hText.indexOf('202') === -1 && !/^ID-\d+/i.test(hText)) {
+                                                    fullName = hText;
                                                     break;
                                                   }
                                                 }
                                               }
                                               if (compIdx >= 0) {
-                                                for (var k = compIdx + 1; k < Math.min(lines.length, compIdx + 8); k++) {
+                                                for (var k = compIdx + 1; k < Math.min(lines.length, compIdx + 10); k++) {
                                                   var l = lines[k];
-                                                  if (/^ID-\d+/i.test(l) || l.indexOf('Absen') !== -1 || l.indexOf('Kota ') === 0 || l.indexOf('Kabupaten ') === 0 || l.indexOf('Project') !== -1 || l.indexOf('PT ') === 0) {
+                                                  if (/^ID-\d+/i.test(l) || l.indexOf('Absen') !== -1 || l.indexOf('Kota ') === 0 || l.indexOf('Kabupaten ') === 0 || l.indexOf('Lokasi ') === 0 || l.indexOf('Project') !== -1 || l.indexOf('PT ') === 0 || l.indexOf('Pilih ') === 0) {
                                                     continue;
                                                   }
                                                   if (l.length >= 4) {
@@ -479,7 +507,7 @@ fun ServiceWebViewScreen(
                                               for (var m = 0; m < imgs.length; m++) {
                                                 var src = imgs[m].currentSrc || imgs[m].src || '';
                                                 var rect = imgs[m].getBoundingClientRect();
-                                                if (src && rect.top >= 0 && rect.top < 260 && rect.width >= 32 && rect.width <= 140) {
+                                                if (src && rect.top >= 0 && rect.top < 280 && rect.width >= 32 && rect.width <= 140) {
                                                   avatarUrl = src;
                                                   break;
                                                 }
@@ -498,7 +526,7 @@ fun ServiceWebViewScreen(
                                             if (cleaned.isEmpty() || cleaned == "null") return
                                             val jsonStr = runCatching {
                                                 if (cleaned.startsWith(""") && cleaned.endsWith(""")) {
-                                                    JSONObject("{\"v\":$cleaned}").getString("v")
+                                                    JSONObject("{"v":$cleaned}").getString("v")
                                                 } else {
                                                     cleaned
                                                 }
@@ -527,6 +555,14 @@ fun ServiceWebViewScreen(
                                                 }
                                             }
                                         }
+                                        view?.evaluateJavascript(inspectJs) { raw ->
+                                            handleInspectResponse(raw)
+                                        }
+                                        view?.postDelayed({
+                                            view.evaluateJavascript(inspectJs) { rawDelayed ->
+                                                handleInspectResponse(rawDelayed)
+                                            }
+                                        }, 900L)
                                         runCatching {
                                             view?.evaluateJavascript(inspectJs) { handleInspectResponse(it) }
                                             view?.postDelayed({
