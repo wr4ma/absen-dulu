@@ -9,7 +9,6 @@ import androidx.core.content.FileProvider
 import com.i3arc.absen.BuildConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import org.json.JSONException
 import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
@@ -73,51 +72,6 @@ class AppUpdateManager(private val context: Context) {
         )
     }
 
-    private fun parseReleaseInfo(body: String): AppReleaseInfo {
-        return try {
-            val json = JSONObject(body)
-            val remoteCode = json.optInt("versionCode", 0)
-            val remoteName = json.optString("versionName", "1.0.$remoteCode")
-                .ifBlank { "1.0.$remoteCode" }
-            val apkUrl = json.optString("apkUrl", DEFAULT_APK_URL)
-                .ifBlank { DEFAULT_APK_URL }
-            val changelog = json.optString("changelog", "Pembaruan aplikasi tersedia.")
-                .ifBlank { "Pembaruan aplikasi tersedia." }
-            AppReleaseInfo(
-                versionCode = remoteCode,
-                versionName = remoteName,
-                apkUrl = apkUrl,
-                changelog = changelog
-            )
-        } catch (e: JSONException) {
-            if (!body.contains("versionCode") && !body.contains("versionName")) {
-                throw e
-            }
-            val codeMatch = Regex(""""versionCode"\s*:\s*(\d+)""").find(body)
-            val nameMatch = Regex(""""versionName"\s*:\s*"([^"]*)"""").find(body)
-            val urlMatch = Regex(""""apkUrl"\s*:\s*"([^"]*)"""").find(body)
-            val logMatch = Regex(""""changelog"\s*:\s*"([^"]*)"""").find(body)
-
-            val remoteCode = codeMatch?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 0
-            val rawName = nameMatch?.groupValues?.getOrNull(1).orEmpty().trim()
-            val remoteName = if (rawName.isBlank() || rawName.endsWith(".")) {
-                "1.0.$remoteCode"
-            } else {
-                rawName
-            }
-            val apkUrl = urlMatch?.groupValues?.getOrNull(1).orEmpty().ifBlank { DEFAULT_APK_URL }
-            val changelog = logMatch?.groupValues?.getOrNull(1).orEmpty()
-                .ifBlank { "Pembaruan aplikasi tersedia." }
-
-            AppReleaseInfo(
-                versionCode = remoteCode,
-                versionName = remoteName,
-                apkUrl = apkUrl,
-                changelog = changelog
-            )
-        }
-    }
-
     suspend fun checkAppRemoteAccessStatus(): Result<AppRemoteAccessStatus> = withContext(Dispatchers.IO) {
         runCatching {
             // 1. Cek file dedicated released/app-status.json terlebih dahulu
@@ -132,10 +86,8 @@ class AppUpdateManager(private val context: Context) {
             try {
                 if (statusConn.responseCode in 200..299) {
                     val body = statusConn.inputStream.bufferedReader().use { it.readText() }
-                    val json = runCatching { JSONObject(body) }.getOrNull()
-                    if (json != null) {
-                        parseClosedStatusFromJson(json)?.let { return@runCatching it }
-                    }
+                    val json = JSONObject(body)
+                    parseClosedStatusFromJson(json)?.let { return@runCatching it }
                 }
             } finally {
                 statusConn.disconnect()
@@ -153,10 +105,8 @@ class AppUpdateManager(private val context: Context) {
             try {
                 if (versionConn.responseCode in 200..299) {
                     val body = versionConn.inputStream.bufferedReader().use { it.readText() }
-                    val json = runCatching { JSONObject(body) }.getOrNull()
-                    if (json != null) {
-                        parseClosedStatusFromJson(json)?.let { return@runCatching it }
-                    }
+                    val json = JSONObject(body)
+                    parseClosedStatusFromJson(json)?.let { return@runCatching it }
                 }
             } finally {
                 versionConn.disconnect()
@@ -188,10 +138,21 @@ class AppUpdateManager(private val context: Context) {
                     return@withContext UpdateCheckResult.Error("Gagal mengecek versi (HTTP $code)")
                 }
                 val body = conn.inputStream.bufferedReader().use { it.readText() }
-                val release = parseReleaseInfo(body)
+                val json = JSONObject(body)
+                val remoteCode = json.optInt("versionCode", 0)
+                val remoteName = json.optString("versionName", "1.0.$remoteCode")
+                val apkUrl = json.optString("apkUrl", DEFAULT_APK_URL).ifBlank { DEFAULT_APK_URL }
+                val changelog = json.optString("changelog", "Pembaruan aplikasi tersedia.")
 
-                if (release.versionCode > BuildConfig.VERSION_CODE) {
-                    UpdateCheckResult.UpdateAvailable(release)
+                if (remoteCode > BuildConfig.VERSION_CODE) {
+                    UpdateCheckResult.UpdateAvailable(
+                        AppReleaseInfo(
+                            versionCode = remoteCode,
+                            versionName = remoteName,
+                            apkUrl = apkUrl,
+                            changelog = changelog
+                        )
+                    )
                 } else {
                     UpdateCheckResult.UpToDate
                 }
